@@ -161,12 +161,6 @@ router.use("/enterprise", enterpriseRoutes);
 if (process.env.NODE_ENV === "development") {
   console.log("[Router] Enterprise API routes mounted with RBAC and security middleware");
 }
-  console.log("       Admin timesheet report routes:");
-
-  console.log("     • Export Routes:");
-
-  console.log("   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n");
-}
 
 // ===============================================
 // HEALTH CHECK ROUTE
