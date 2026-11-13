@@ -20,7 +20,7 @@ import {
   submitWeek,
   getTimesheetHistory,
   getWeekStatus,
-  // ✅ NEW: Recalculation functions
+  // Recalculation functions
   recalculateAssignmentEntries,
   recalculateTicketEntries,
   getAffectedEntriesPreview,
@@ -70,7 +70,7 @@ router.get(
 /**
  * GET /projects/:projectId/tickets
  * Get assigned tickets for a selected project (role-based)
- * ✅ UPDATED: Now includes assigned_hours from ticket_assignments
+ * UPDATED: Now includes assigned_hours from ticket_assignments
  *
  * Role-based behavior:
  * - ADMIN: All tickets in project
@@ -90,7 +90,7 @@ router.get(
 /**
  * GET /my-tickets
  * Get detailed list of all assigned tickets
- * ✅ UPDATED: Includes assigned_hours per ticket
+ * UPDATED: Includes assigned_hours per ticket
  * Used for "My Tickets" view with budget/used hours
  *
  * Returns:
@@ -121,7 +121,7 @@ router.get(
 /**
  * GET /by-date-range
  * Get timesheet entries for logged-in user by date range
- * ✅ UPDATED: Now includes assigned_hours per entry
+ * UPDATED: Now includes assigned_hours per entry
  * Query params: startDate, endDate
  *
  * Security: Users can only see their own entries
@@ -152,7 +152,7 @@ router.get("/week-status", authorize("ADMIN", "MANAGER", "EMPLOYEE", "HR"), getW
 /**
  * POST /
  * Create new timesheet entry
- * ✅ UPDATED: Response includes assigned_hours and auto-calculates billable/non-billable
+ * UPDATED: Response includes assigned_hours and auto-calculates billable/non-billable
  *
  * Body: {
  *   projectId, ticketId, taskId,
@@ -179,7 +179,7 @@ router.post("/", authorize("ADMIN", "MANAGER", "EMPLOYEE", "HR"), createEntry);
 /**
  * PUT /:id
  * Update existing timesheet entry
- * ✅ UPDATED: Recalculates billable/non-billable hours on update
+ * UPDATED: Recalculates billable/non-billable hours on update
  *
  * Security:
  * - User must own the entry
@@ -248,7 +248,7 @@ router.post("/submit-week", authorize("ADMIN", "MANAGER", "EMPLOYEE", "HR"), sub
 /**
  * GET /history
  * Get aggregated timesheet history grouped by week
- * ✅ UPDATED: Includes billable and non-billable hours breakdown
+ * UPDATED: Includes billable and non-billable hours breakdown
  *
  * Returns weekly summaries with:
  * - total_hours (sum of hours_logged)
@@ -270,7 +270,7 @@ router.get("/history", authorize("MANAGER", "EMPLOYEE"), getTimesheetHistory);
 /**
  * GET /pending-approvals
  * Get pending timesheet approvals
- * ✅ UPDATED: Includes billable/non-billable breakdown
+ * UPDATED: Includes billable/non-billable breakdown
  *
  * Query params: status (optional, e.g., "Submitted", "Pending_Admin")
  *
@@ -301,7 +301,7 @@ router.get(
 /**
  * GET /admin/pending-approvals
  * Admin-only: Get ALL pending approvals across organization
- * ✅ UPDATED: Includes billable/non-billable breakdown
+ * UPDATED: Includes billable/non-billable breakdown
  *
  * Security: Admin only
  *
@@ -347,14 +347,14 @@ router.post(
 );
 
 // ===============================================
-// ✅ NEW: RECALCULATION ROUTES (Manager & Admin Only)
+// RECALCULATION ROUTES (Manager & Admin Only)
 // ===============================================
 
 /**
  * POST /recalculate-assignment
  * Manually recalculate billable/non-billable hours for an assignment
- * ✅ Only affects Draft and Submitted entries
- * ✅ Approved entries remain unchanged (locked)
+ * Only affects Draft and Submitted entries
+ * Approved entries remain unchanged (locked)
  *
  * Body: {
  *   assignmentId: UUID (ticket_assignments_id or ticket_manager_scope.id)
@@ -404,8 +404,8 @@ router.post(
 /**
  * POST /recalculate-ticket/:ticketId
  * Recalculate ALL entries for a ticket (all employee + manager assignments)
- * ✅ Only affects Draft and Submitted entries
- * ✅ Approved entries remain unchanged (locked)
+ * Only affects Draft and Submitted entries
+ * Approved entries remain unchanged (locked)
  *
  * Params:
  * - ticketId: UUID of the ticket
@@ -447,7 +447,7 @@ router.post(
 /**
  * GET /affected-entries-preview
  * Preview how many entries will be affected by recalculation
- * ✅ Does NOT modify any data - read-only preview
+ * Does NOT modify any data - read-only preview
  *
  * Query Params:
  * - assignmentId: UUID (required)
@@ -477,7 +477,7 @@ router.get(
 );
 
 // ===============================================
-// ✅ OPTIONAL: BILLABLE HOURS ANALYTICS
+// OPTIONAL: BILLABLE HOURS ANALYTICS
 // ===============================================
 
 /**

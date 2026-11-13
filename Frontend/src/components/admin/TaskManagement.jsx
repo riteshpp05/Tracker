@@ -37,7 +37,7 @@ import {
   Loader2,
   AlertTriangle,
   Briefcase,
-  ArchiveRestore, // ✅ NEW: Import reactivate icon
+  ArchiveRestore, // Import reactivate icon
 } from "lucide-react";
 import taskService from "../../services/taskService";
 
@@ -63,7 +63,7 @@ export function TaskManagement() {
   const [searchQuery, setSearchQuery] = useState("");
   const [formData, setFormData] = useState(initialFormState);
 
-  // ✅ Track if user selected "New Department" or "New Internal Project"
+  // Track if user selected "New Department" or "New Internal Project"
   const [isNewDepartment, setIsNewDepartment] = useState(false);
   const [isNewInternalProject, setIsNewInternalProject] = useState(false);
 
@@ -86,7 +86,7 @@ export function TaskManagement() {
     }
   };
 
-  // ✅ Fetch departments list
+  // Fetch departments list
   const fetchDepartments = async () => {
     try {
       const data = await taskService.getAllDepartments();
@@ -97,7 +97,7 @@ export function TaskManagement() {
     }
   };
 
-  // ✅ Fetch unique internal projects
+  // Fetch unique internal projects
   const fetchInternalProjects = async () => {
     try {
       const data = await taskService.getAllTasks();
@@ -134,7 +134,7 @@ export function TaskManagement() {
     setShowDeleteDialog(true);
   };
 
-  // ✅ NEW: Handle reactivation
+  // Handle reactivation
   const handleReactivate = async (task) => {
     if (
       !window.confirm(
@@ -161,7 +161,7 @@ export function TaskManagement() {
     }
   };
 
-  // ✅ UPDATED: Comprehensive validation - all 3 fields mandatory
+  // Comprehensive validation - all 3 fields mandatory
   const validateForm = () => {
     // Department validation
     if (isNewDepartment) {
@@ -204,12 +204,12 @@ export function TaskManagement() {
     try {
       setSubmitting(true);
 
-      // ✅ Determine final department value
+      // Determine final department value
       const finalDepartment = isNewDepartment
         ? formData.newDepartment.trim()
         : formData.department.trim();
 
-      // ✅ Determine final internal project value
+      // Determine final internal project value
       const finalInternalProject = isNewInternalProject
         ? formData.newInternalProject.trim()
         : formData.internalProject.trim();
@@ -273,7 +273,7 @@ export function TaskManagement() {
     }
   };
 
-  // ✅ Handle department dropdown change
+  // Handle department dropdown change
   const handleDepartmentChange = (value) => {
     if (value === "NEW_DEPARTMENT") {
       setIsNewDepartment(true);
@@ -284,7 +284,7 @@ export function TaskManagement() {
     }
   };
 
-  // ✅ Handle internal project dropdown change
+  // Handle internal project dropdown change
   const handleInternalProjectChange = (value) => {
     if (value === "NEW_PROJECT") {
       setIsNewInternalProject(true);
@@ -414,7 +414,7 @@ export function TaskManagement() {
                           )}
                         </TableCell>
                         <TableCell className="text-right">
-                          {/* ✅ UPDATED: Conditional rendering based on is_active */}
+                          {/* UPDATED: Conditional rendering based on is_active */}
                           <div className="flex justify-end gap-2">
                             {task.is_active ? (
                               <>

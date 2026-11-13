@@ -100,7 +100,7 @@ export function Profile() {
     setIsSubmitting(true);
 
     try {
-      // ✅ Call authService with both passwords
+      // Call authService with both passwords
       await authService.changePassword(
         passwordData.currentPassword,
         passwordData.newPassword
@@ -112,7 +112,7 @@ export function Profile() {
     } catch (error) {
       console.error("Password change error:", error);
 
-      // ✅ Improved error handling
+      // Improved error handling
       const errorMessage =
         error?.response?.data?.error ||
         error?.response?.data?.message ||

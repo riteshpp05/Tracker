@@ -39,11 +39,11 @@ const ExportButton = ({ endpoint = "all", label = "Export Data" }) => {
       console.error("download failed:", error);
 
       if (error.response?.status === 403) {
-        toast.error("🚫 Access denied. Admin privileges required.");
+        toast.error("Access denied. Admin privileges required.");
       } else if (error.response?.status === 401) {
-        toast.error("🔒 Session expired. Please login again.");
+        toast.error("Session expired. Please sign in again.");
       } else {
-        toast.error("❌ Failed to export data. Please try again.");
+        toast.error("Failed to export data. Please try again.");
       }
     } finally {
       setLoading(false);

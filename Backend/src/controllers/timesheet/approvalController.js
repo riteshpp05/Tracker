@@ -29,7 +29,7 @@
 //   });
 // }
 
-// // ✅ Helper function to extract date from various formats
+// // Helper function to extract date from various formats
 // function extractDateString(dateInput) {
 //   if (!dateInput) return null;
 
@@ -57,7 +57,7 @@
 // }
 
 // // ===============================
-// // ✅ FIXED: APPROVE/REJECT WEEK - Support Multi-Manager Scenarios
+// // APPROVE/REJECT WEEK - Support Multi-Manager Scenarios
 // // ===============================
 // export const approveRejectWeek = async (req, res) => {
 //   const client = await pool.connect();
@@ -266,7 +266,7 @@
 //     }
 //   } catch (error) {
 //     await client.query("ROLLBACK");
-//     console.error("❌ Approve/Reject error:", error);
+//     console.error("Approve/Reject error:", error);
 //     return res.status(500).json({
 //       error: "Failed to approve/reject",
 //       details: error.message,
@@ -277,7 +277,7 @@
 // };
 
 // // ===============================
-// // ✅ GET PENDING APPROVALS - Return per-entry billable hours
+// // GET PENDING APPROVALS - Return per-entry billable hours
 // // ===============================
 // export const getPendingApprovals = async (req, res) => {
 //   try {
@@ -309,7 +309,7 @@
 //     const targetStatusIds = await getTimesheetStatusIds(targetStatusNames);
 //     const isManager = role === "MANAGER";
 
-//     // ✅ Build params FIRST to avoid $2 reference issues
+//     // Build params FIRST to avoid $2 reference issues
 //     const params = [targetStatusIds];
 //     let whereClause = "d.status = ANY($1::int[])";
 
@@ -323,7 +323,7 @@
 //   `;
 //     }
 
-//     // ✅ SAFE: No $2 in JSON_AGG - use CASE with boolean logic
+//     // SAFE: No $2 in JSON_AGG - use CASE with boolean logic
 //     let query = `
 //       SELECT
 //         d.employee_id,
@@ -382,16 +382,16 @@
 //       ORDER BY d.week_start_date DESC
 //     `;
 
-//     console.log("📊 Fetching pending approvals...");
+//     console.log("Fetching pending approvals...");
 //     console.log("Query params:", params);
 //     console.log("Manager filter:", isManager, "userId:", userId);
 
 //     const result = await pool.query(query, params);
-//     console.log(`✅ Found ${result.rows.length} pending approvals`);
+//     console.log(`Found ${result.rows.length} pending approvals`);
 
 //     res.json({ pendingApprovals: result.rows });
 //   } catch (e) {
-//     console.error("❌ Fetch pending error:", e);
+//     console.error("Fetch pending error:", e);
 //     res.status(500).json({ error: "Fetch failed", details: e.message });
 //   }
 // };
@@ -426,7 +426,7 @@ async function getTimesheetStatusIds(statusNames) {
     return id;
   });
 }
-// ✅ Helper function to extract date from various formats
+// Helper function to extract date from various formats
 function extractDateString(dateInput) {
   if (!dateInput) return null;
   // Already in YYYY-MM-DD format
@@ -584,7 +584,7 @@ export const approveRejectWeek = async (req, res) => {
         comments: comments || null,
         finalStatus,
       }).catch((err) =>
-        console.error("📧 [Approval email] silent error:", err.message),
+        console.error(" [Approval email] silent error:", err.message),
       );
 
       return res.json({
@@ -684,7 +684,7 @@ export const approveRejectWeek = async (req, res) => {
         comments: comments || null,
         finalStatus,
       }).catch((err) =>
-        console.error("📧 [Approval email] silent error:", err.message),
+        console.error(" [Approval email] silent error:", err.message),
       );
 
       return res.json({
@@ -695,7 +695,7 @@ export const approveRejectWeek = async (req, res) => {
     }
   } catch (error) {
     await client.query("ROLLBACK");
-    console.error("❌ Approve/Reject error:", error);
+    console.error("Approve/Reject error:", error);
     return res
       .status(500)
       .json({ error: "Failed to approve/reject", details: error.message });
@@ -850,9 +850,9 @@ export const getPendingApprovals = async (req, res) => {
       ORDER BY d.week_start_date DESC
     `;
 
-    console.log("📊 Fetching pending approvals for role:", role);
+    console.log("Fetching pending approvals for role:", role);
     const result = await pool.query(query, params);
-    console.log(`✅ Found ${result.rows.length} timesheet groups`);
+    console.log(`Found ${result.rows.length} timesheet groups`);
 
     // ── Optional client-side status filter (admin only) ───────────────────────
     // The frontend may pass a specific overall_status to filter by.
@@ -891,7 +891,7 @@ export const getPendingApprovals = async (req, res) => {
 
     res.json({ pendingApprovals: rows });
   } catch (e) {
-    console.error("❌ Fetch pending error:", e);
+    console.error("Fetch pending error:", e);
     res.status(500).json({ error: "Fetch failed", details: e.message });
   }
 };

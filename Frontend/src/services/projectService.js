@@ -34,7 +34,7 @@ class ProjectService {
   }
 
   /**
-   * ✅ NEW: Reactivate an inactive project
+   * NEW: Reactivate an inactive project
    * This will set is_active = TRUE
    */
   async reactivateProject(id) {

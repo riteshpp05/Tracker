@@ -3,7 +3,7 @@
  * Captures and formats all server errors consistently.
  */
 const errorHandler = (err, req, res, next) => {
-  console.error('❌ Error:', err);
+  console.error('Error:', err);
 
   // Default error response
   let statusCode = err.statusCode || 500;

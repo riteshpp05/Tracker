@@ -27,13 +27,13 @@
 
 //   exec(command, (error, stdout, stderr) => {
 //     if (error) {
-//       console.error(`❌ Backup failed: ${error.message}`);
+//       console.error(`Backup failed: ${error.message}`);
 //       return;
 //     }
 //     if (stderr) {
-//       console.warn(`⚠️ Backup stderr: ${stderr}`);
+//       console.warn(`Backup stderr: ${stderr}`);
 //     }
-//     console.log(`✅ Backup created: ${filePath}`);
+//     console.log(`Backup created: ${filePath}`);
 //     cleanupOldBackups();
 //   });
 // }
@@ -41,7 +41,7 @@
 // function cleanupOldBackups() {
 //   const now = Date.now();
 //   fs.readdir(BACKUP_DIR, (err, files) => {
-//     if (err) return console.error("❌ Cleanup read error:", err);
+//     if (err) return console.error("Cleanup read error:", err);
 
 //     files.forEach((file) => {
 //       const filePath = path.join(BACKUP_DIR, file);
@@ -50,7 +50,7 @@
 //         const ageDays = (now - stats.mtimeMs) / (1000 * 60 * 60 * 24);
 //         if (ageDays > RETENTION_DAYS) {
 //           fs.unlink(filePath, (err) => {
-//             if (!err) console.log(`🗑️ Deleted old backup: ${file}`);
+//             if (!err) console.log(`️ Deleted old backup: ${file}`);
 //           });
 //         }
 //       });
@@ -61,11 +61,11 @@
 // export function initDbBackupCron() {
 //   // Runs daily at 2:00 AM server time
 // cron.schedule("22 15 * * *", () => {
-//     console.log("🕑 Running scheduled DB backup...");
+//     console.log(" Running scheduled DB backup...");
 //     runBackup();
 //   });
 
-//   console.log("✅ DB backup cron scheduled (daily at 2:00 AM)");
+//   console.log("DB backup cron scheduled (daily at 2:00 AM)");
 // }
 
 // // Optional: export for manual/testing trigger
@@ -95,12 +95,12 @@ if (!process.env.VERCEL && !process.env.AWS_LAMBDA_FUNCTION_NAME) {
   try {
     if (!fs.existsSync(BACKUP_DIR)) {
       fs.mkdirSync(BACKUP_DIR, { recursive: true });
-      console.log(`📁 Created backup directory: ${BACKUP_DIR}`);
+      console.log(` Created backup directory: ${BACKUP_DIR}`);
     } else {
-      console.log(`📁 Backup directory exists: ${BACKUP_DIR}`);
+      console.log(` Backup directory exists: ${BACKUP_DIR}`);
     }
   } catch (err) {
-    console.warn("⚠️ Backup dir skipped (read-only filesystem):", err.message);
+    console.warn("Backup dir skipped (read-only filesystem):", err.message);
   }
 }
 
@@ -116,12 +116,12 @@ function runBackup() {
 
   const { DB_USER, DB_HOST, DB_NAME, DB_PASSWORD, DB_PORT } = process.env;
 
-  console.log(`🕑 Backup started at: ${now.toISOString()}`);
-  console.log(`📦 Backup target file: ${filePath}`);
-  console.log(`🗄️ DB: host=${DB_HOST}, port=${DB_PORT || 5432}, db=${DB_NAME}, user=${DB_USER}`);
+  console.log(` Backup started at: ${now.toISOString()}`);
+  console.log(` Backup target file: ${filePath}`);
+  console.log(`️ DB: host=${DB_HOST}, port=${DB_PORT || 5432}, db=${DB_NAME}, user=${DB_USER}`);
 
   if (!DB_USER || !DB_HOST || !DB_NAME || !DB_PASSWORD) {
-    console.error("❌ Missing DB environment variables. Check DB_USER, DB_HOST, DB_NAME, DB_PASSWORD.");
+    console.error("Missing DB environment variables. Check DB_USER, DB_HOST, DB_NAME, DB_PASSWORD.");
     return;
   }
 
@@ -132,16 +132,16 @@ function runBackup() {
     { env: { ...process.env, PGPASSWORD: DB_PASSWORD } },
     (error, stdout, stderr) => {
       if (error) {
-        console.error(`❌ Backup failed: ${error.message}`);
-        if (stderr) console.error(`❌ Backup stderr: ${stderr}`);
+        console.error(`Backup failed: ${error.message}`);
+        if (stderr) console.error(`Backup stderr: ${stderr}`);
         return;
       }
 
       if (stderr) {
-        console.warn(`⚠️ Backup stderr: ${stderr}`);
+        console.warn(`Backup stderr: ${stderr}`);
       }
 
-      console.log(`✅ Backup created successfully: ${filePath}`);
+      console.log(`Backup created successfully: ${filePath}`);
       cleanupOldBackups();
     }
   );
@@ -152,18 +152,18 @@ function cleanupOldBackups() {
 
   fs.readdir(BACKUP_DIR, (err, files) => {
     if (err) {
-      console.error("❌ Cleanup read error:", err);
+      console.error("Cleanup read error:", err);
       return;
     }
 
-    console.log(`🧹 Checking ${files.length} files for cleanup in ${BACKUP_DIR}`);
+    console.log(`Checking ${files.length} files for cleanup in ${BACKUP_DIR}`);
 
     files.forEach((file) => {
       const filePath = path.join(BACKUP_DIR, file);
 
       fs.stat(filePath, (err, stats) => {
         if (err) {
-          console.error(`❌ Failed to read file stats: ${filePath}`, err);
+          console.error(`Failed to read file stats: ${filePath}`, err);
           return;
         }
 
@@ -172,10 +172,10 @@ function cleanupOldBackups() {
         if (ageDays > RETENTION_DAYS) {
           fs.unlink(filePath, (err) => {
             if (err) {
-              console.error(`❌ Failed to delete old backup: ${file}`, err);
+              console.error(`Failed to delete old backup: ${file}`, err);
               return;
             }
-            console.log(`🗑️ Deleted old backup: ${file}`);
+            console.log(`️ Deleted old backup: ${file}`);
           });
         }
       });
@@ -185,18 +185,18 @@ function cleanupOldBackups() {
 
 export function initDbBackupCron() {
   if (!cron.validate(CRON_EXPRESSION)) {
-    console.error(`❌ Invalid cron expression: ${CRON_EXPRESSION}`);
+    console.error(`Invalid cron expression: ${CRON_EXPRESSION}`);
     return;
   }
 
   console.log(`⏰ Scheduling DB backup cron: ${CRON_EXPRESSION}`);
-  console.log(`🌍 Cron timezone: ${CRON_TIMEZONE}`);
-  console.log(`📂 Backup directory: ${BACKUP_DIR}`);
+  console.log(` Cron timezone: ${CRON_TIMEZONE}`);
+  console.log(` Backup directory: ${BACKUP_DIR}`);
 
   const task = cron.schedule(
     CRON_EXPRESSION,
     () => {
-      console.log("🚀 Cron triggered, starting scheduled DB backup...");
+      console.log("Cron triggered, starting scheduled DB backup...");
       runBackup();
     },
     {
@@ -205,7 +205,7 @@ export function initDbBackupCron() {
   );
 
   task.on("execution:missed", (ctx) => {
-    console.warn(`⚠️ Cron execution missed at: ${ctx.date?.toISOString?.() || "unknown time"}`);
+    console.warn(`Cron execution missed at: ${ctx.date?.toISOString?.() || "unknown time"}`);
   });
 
   task.on("execution:started", (ctx) => {
@@ -213,17 +213,17 @@ export function initDbBackupCron() {
   });
 
   task.on("execution:finished", (ctx) => {
-    console.log(`✅ Cron execution finished at: ${ctx.date?.toISOString?.() || "unknown time"}`);
+    console.log(`Cron execution finished at: ${ctx.date?.toISOString?.() || "unknown time"}`);
   });
 
   task.on("execution:failed", (ctx) => {
-    console.error(`❌ Cron execution failed at: ${ctx.date?.toISOString?.() || "unknown time"}`);
+    console.error(`Cron execution failed at: ${ctx.date?.toISOString?.() || "unknown time"}`);
     if (ctx.execution?.error) {
-      console.error("❌ Cron execution error:", ctx.execution.error);
+      console.error("Cron execution error:", ctx.execution.error);
     }
   });
 
-  console.log("✅ DB backup cron scheduled successfully");
+  console.log("DB backup cron scheduled successfully");
 }
 
 export { runBackup };

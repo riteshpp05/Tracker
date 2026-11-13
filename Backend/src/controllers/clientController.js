@@ -221,7 +221,7 @@ export const deleteClient = async (req, res) => {
 };
 
 /**
- * ✅ NEW: Reactivate Client
+ * NEW: Reactivate Client
  * PATCH /api/clients/:id/reactivate
  */
 export const reactivateClient = async (req, res) => {
@@ -252,7 +252,7 @@ export const reactivateClient = async (req, res) => {
     }
 
     console.log(
-      `✅ Client reactivated: ${reactivatedClient.client_name} (${clientId})`
+      `Client reactivated: ${reactivatedClient.client_name} (${clientId})`
     );
 
     res.json({

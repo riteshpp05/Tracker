@@ -79,21 +79,18 @@ export const AuthProvider = ({ children }) => {
       if (raw) {
         const parsedUser = JSON.parse(raw);
         const normalized = normalizeUser(parsedUser);
-        console.log("🔐 Auth initialized with user:", normalized);
         setUser(normalized);
-      } else {
-        console.log("🔐 No user found in localStorage");
       }
     } catch (error) {
-      console.error("❌ Error parsing user from localStorage:", error);
+      if (import.meta.env.DEV) {
+        console.warn("[Auth] Failed to parse stored session:", error);
+      }
     }
     setIsLoading(false);
   }, []);
 
   const login = async (credentials) => {
     try {
-      console.log("🔑 Attempting login for:", credentials.email);
-
       // Clear cache before login to ensure fresh state
       clearCache();
 
@@ -106,38 +103,24 @@ export const AuthProvider = ({ children }) => {
 
       const normalizedUser = normalizeUser(loggedUser);
 
-      console.log("✅ Login successful for user:", normalizedUser);
-      console.log(
-        "🎭 User role:",
-        normalizedUser.role,
-        "Type:",
-        typeof normalizedUser.role
-      );
-
       localStorage.setItem(TOKEN_KEYS.access, accessToken);
       localStorage.setItem(TOKEN_KEYS.refresh, refreshToken);
       localStorage.setItem(TOKEN_KEYS.user, JSON.stringify(normalizedUser));
       setAuthToken(accessToken);
 
       setUser(normalizedUser);
-      // toast.success("Login successful!");
-      return normalizedUser; // ← ADD THIS LINE
+      return normalizedUser;
     } catch (error) {
-      console.error("❌ Login error:", error);
-      // const message =
-      //   error?.response?.data?.error || error?.message || "Login failed";
-      // toast.error(message);
       throw error;
     }
   };
 
   const logout = async () => {
-    console.log("🚪 Logout called");
     try {
       const rt = localStorage.getItem(TOKEN_KEYS.refresh) || undefined;
       await authService.logout(rt);
     } catch (e) {
-      console.error("Logout error:", e);
+      // Ignore network errors on logout
     } finally {
       // Clear all tokens and user data
       localStorage.removeItem(TOKEN_KEYS.access);
@@ -149,34 +132,20 @@ export const AuthProvider = ({ children }) => {
       clearCache();
 
       setUser(null);
-      console.log("✅ Logout complete, localStorage and Cache cleared");
-      // ============================================
-      // STEP 2: Navigate to login with replace
-      // This removes the logout action from history
-      // ============================================
       navigate("/login", { replace: true });
 
-      // ============================================
-      // STEP 3: Block browser back button
-      // Push login state to create a barrier
-      // ============================================
       window.history.pushState(null, "", "/login");
 
-      // Add temporary listener to block back navigation
-      const blockBack = (e) => {
+      const blockBack = () => {
         window.history.pushState(null, "", "/login");
       };
 
       window.addEventListener("popstate", blockBack);
-
-      // Remove listener after 100ms
-      // (User won't press back that fast)
       setTimeout(() => {
         window.removeEventListener("popstate", blockBack);
       }, 100);
 
-      toast.success("Logged out successfully!");
-      // toast.warning("Logged out successfully");
+      toast.success("Logged out successfully");
     }
   };
 
@@ -188,16 +157,10 @@ export const AuthProvider = ({ children }) => {
     logout,
     // Convenience accessors for role-based checks
     isAdmin: !!user?.isAdmin,
+    isHR: !!user?.isHR,
     isManager: !!user?.isManager,
     isEmployee: !!user?.isEmployee,
   };
-
-  useEffect(() => {
-    if (user) {
-      console.log("👤 Current user:", user);
-      console.log("🎭 Current role:", user.role);
-    }
-  }, [user]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
@@ -208,4 +171,4 @@ export const useAuth = () => {
   return context;
 };
 
-// ❌ No default export to avoid HMR issues
+// Named exports only for reliable HMR support

@@ -11,16 +11,16 @@ import { sendSingleEmail, verifyConnection } from "../services/emailService.js";
 // ═════════════════════════════════════════════════════════════════════════════
 export const triggerMissedTimesheetReminder = async () => {
   const today = new Date().toISOString().split("T")[0];
-  console.log(`\n📧 [Cond 1] Missed-timesheet check for ${today}...`);
+  console.log(`\n [Cond 1] Missed-timesheet check for ${today}...`);
   const defaulters = [];
 
-  // ✅ Helper: normalize any email format safely
+  // Helper: normalize any email format safely
   const normalizeEmail = (value = "") => {
     const match = value.match(/<([^>]+)>/); // Extract if "Name <email>"
     return (match ? match[1] : value).toLowerCase().trim();
   };
 
-  // 🔴 Hardcoded exclusion list (temporary solution)
+  //  Hardcoded exclusion list (temporary solution)
   const excludedEmails = new Set(
     [
       "balaram.p@abhiyantatech.com",
@@ -56,11 +56,11 @@ export const triggerMissedTimesheetReminder = async () => {
     );
 
     if (!rows.length) {
-      console.log("  ✅ All employees have 8+ hours. No emails sent.");
+      console.log("  All employees have 8+ hours. No emails sent.");
       return;
     }
 
-    console.log(`  ⚠  ${rows.length} employee(s) need a reminder.`);
+    console.log(`    ${rows.length} employee(s) need a reminder.`);
 
     const displayDate = new Date(today).toLocaleDateString("en-IN", {
       weekday: "long",
@@ -81,7 +81,7 @@ export const triggerMissedTimesheetReminder = async () => {
     for (const emp of rows) {
       const email = normalizeEmail(emp.email);
 
-      // 🔴 Skip excluded emails (case-insensitive + display-safe)
+      //  Skip excluded emails (case-insensitive + display-safe)
       if (excludedEmails.has(email)) {
         console.log(`  ⏭ Skipping ${emp.email} (excluded manually)`);
         skippedCount++;
@@ -107,14 +107,14 @@ export const triggerMissedTimesheetReminder = async () => {
 Hi ${emp.first_name} ${emp.last_name},
 This is a reminder regarding your timesheet for:
 
-📅 ${displayDate}
+ ${displayDate}
 --------------------------------------------------
 ${
   logged === 0
-    ? `❗ You have not logged any time entries today.`
+    ? ` You have not logged any time entries today.`
     : `⏳ You have logged ${fmt(logged)} out of the required 8 hours.`
 }
-🕒 Remaining time to log: ${fmt(remaining)}
+ Remaining time to log: ${fmt(remaining)}
 --------------------------------------------------
 Please update your timesheet at the earliest:
 ${process.env.APP_URL || "https://timetrack.abhiyantatech.com"}
@@ -127,12 +127,12 @@ Note:This is an auto-generated mail. Please do not reply.`;
         await sendSingleEmail({ to: emp.email, subject, body });
 
         console.log(
-          `  ✅ → ${emp.email} [logged: ${logged}m, remaining: ${remaining}m]`,
+          `  → ${emp.email} [logged: ${logged}m, remaining: ${remaining}m]`,
         );
 
         sentCount++;
       } catch (err) {
-        console.error(`  ❌ → ${emp.email}: ${err.message}`);
+        console.error(`  → ${emp.email}: ${err.message}`);
       }
     }
     // ── Send summary to Admin/HR ─────────────────────────────
@@ -152,7 +152,7 @@ Note:This is an auto-generated mail. Please do not reply.`;
 
 The following employees have not completed their timesheet for:
 
-📅 ${displayDate}
+ ${displayDate}
 
 --------------------------------------------------
 EMPLOYEE LIST
@@ -175,18 +175,18 @@ Note: This is an auto-generated mail. Please do not reply.
           body,
         });
 
-        console.log(`  📊 Summary email sent → ${adminEmail}`);
+        console.log(`  Summary email sent → ${adminEmail}`);
       } catch (err) {
-        console.error("  ❌ Failed to send summary email:", err.message);
+        console.error("  Failed to send summary email:", err.message);
       }
     }
 
     console.log(
-      `\n  📊 Summary: Sent=${sentCount}, Skipped=${skippedCount}, TotalChecked=${rows.length}`,
+      `\n  Summary: Sent=${sentCount}, Skipped=${skippedCount}, TotalChecked=${rows.length}`,
     );
-    console.log("  📊 Condition 1 done.\n");
+    console.log("  Condition 1 done.\n");
   } catch (err) {
-    console.error("❌ [Cond 1] Error:", err.message);
+    console.error("[Cond 1] Error:", err.message);
   }
 };
 
@@ -210,7 +210,7 @@ export const triggerTimesheetSubmitted = async ({
   weekEnd,
 }) => {
   console.log(
-    `\n📧 [Cond 2] Timesheet submitted — employee: ${employeeId} | week: ${weekStart} → ${weekEnd}`,
+    `\n [Cond 2] Timesheet submitted — employee: ${employeeId} | week: ${weekStart} → ${weekEnd}`,
   );
 
   try {
@@ -254,7 +254,7 @@ export const triggerTimesheetSubmitted = async ({
     );
 
     if (!entries.length) {
-      console.warn("  ⚠  No submitted entries found. Email skipped.");
+      console.warn("    No submitted entries found. Email skipped.");
       return;
     }
 
@@ -343,16 +343,16 @@ export const triggerTimesheetSubmitted = async ({
       try {
         await sendSingleEmail({ to: toEmail, subject, body });
         console.log(
-          `  ✅ → ${toEmail} (${greeting}) | ${group.entries.length} entries | ${fmt(totalMins)}`,
+          `  → ${toEmail} (${greeting}) | ${group.entries.length} entries | ${fmt(totalMins)}`,
         );
       } catch (err) {
-        console.error(`  ❌ → ${toEmail}: ${err.message}`);
+        console.error(`  → ${toEmail}: ${err.message}`);
       }
     }
 
-    console.log("  📊 Condition 2 done.\n");
+    console.log("  Condition 2 done.\n");
   } catch (err) {
-    console.error("❌ [Cond 2] Error:", err.message);
+    console.error("[Cond 2] Error:", err.message);
   }
 };
 
@@ -365,7 +365,7 @@ export const triggerTimesheetSubmitted = async ({
 // ═════════════════════════════════════════════════════════════════════════════
 export const triggerEmployeeTicketAssigned = async ({ ticketAssignmentId }) => {
   console.log(
-    `\n📧 [Cond 3A] Employee ticket assigned — ${ticketAssignmentId}`,
+    `\n [Cond 3A] Employee ticket assigned — ${ticketAssignmentId}`,
   );
 
   try {
@@ -397,7 +397,7 @@ export const triggerEmployeeTicketAssigned = async ({ ticketAssignmentId }) => {
     );
 
     if (!rows.length) {
-      console.warn(`  ⚠  Not found.`);
+      console.warn(`    Not found.`);
       return;
     }
 
@@ -440,9 +440,9 @@ export const triggerEmployeeTicketAssigned = async ({ ticketAssignmentId }) => {
       `Timesheet System`;
 
     await sendSingleEmail({ to: r.emp_email, subject, body });
-    console.log(`  ✅ → ${r.emp_email}\n`);
+    console.log(`  → ${r.emp_email}\n`);
   } catch (err) {
-    console.error("❌ [Cond 3A] Error:", err.message);
+    console.error("[Cond 3A] Error:", err.message);
   }
 };
 
@@ -457,7 +457,7 @@ export const triggerManagerTicketAssigned = async ({
   ticketManagerScopeId,
 }) => {
   console.log(
-    `\n📧 [Cond 3B] Manager ticket scope assigned — ${ticketManagerScopeId}`,
+    `\n [Cond 3B] Manager ticket scope assigned — ${ticketManagerScopeId}`,
   );
 
   try {
@@ -489,7 +489,7 @@ export const triggerManagerTicketAssigned = async ({
     );
 
     if (!rows.length) {
-      console.warn(`  ⚠  Not found.`);
+      console.warn(`    Not found.`);
       return;
     }
 
@@ -531,9 +531,9 @@ export const triggerManagerTicketAssigned = async ({
       `Regards,\nTimesheet System`;
 
     await sendSingleEmail({ to: r.mgr_email, subject, body });
-    console.log(`  ✅ → ${r.mgr_email}\n`);
+    console.log(`  → ${r.mgr_email}\n`);
   } catch (err) {
-    console.error("❌ [Cond 3B] Error:", err.message);
+    console.error("[Cond 3B] Error:", err.message);
   }
 };
 
@@ -560,7 +560,7 @@ export const triggerTimesheetDecision = async ({
 }) => {
   const label = action === "approve" ? "Approved" : "Rejected";
   console.log(
-    `\n📧 [Cond 4] Timesheet ${label} — employee: ${employeeId} | week: ${weekStart} → ${weekEnd} | by: ${actorRole}`,
+    `\n [Cond 4] Timesheet ${label} — employee: ${employeeId} | week: ${weekStart} → ${weekEnd} | by: ${actorRole}`,
   );
 
   try {
@@ -593,10 +593,10 @@ export const triggerTimesheetDecision = async ({
 
     // Map computed finalStatus to a human-readable label
     const statusLabels = {
-      Approved: "Fully Approved ✅",
-      Rejected: "Fully Rejected ❌",
-      Partially_Approved: "Partially Approved ⚠️",
-      Partially_Rejected: "Partially Rejected ⚠️",
+      Approved: "Fully Approved ",
+      Rejected: "Fully Rejected ",
+      Partially_Approved: "Partially Approved ",
+      Partially_Rejected: "Partially Rejected ",
       Submitted: "Pending (awaiting other approvals) ⏳",
     };
     const statusDisplay = statusLabels[finalStatus] || finalStatus;
@@ -629,10 +629,10 @@ export const triggerTimesheetDecision = async ({
 
     await sendSingleEmail({ to: emp.email, subject, body });
     console.log(
-      `  ✅ Decision email → ${emp.email} [${label} | ${finalStatus}]\n`,
+      `  Decision email → ${emp.email} [${label} | ${finalStatus}]\n`,
     );
   } catch (err) {
-    console.error("❌ [Cond 4] Error:", err.message);
+    console.error("[Cond 4] Error:", err.message);
   }
 };
 
@@ -643,7 +643,7 @@ export const initEmailCrons = () => {
   cron.schedule("0 18 * * 1-5", () => triggerMissedTimesheetReminder(), {
     timezone: process.env.CRON_TIMEZONE || "Asia/Kolkata",
   });
-  console.log("📅 Email cron: Missed timesheet reminder");
+  console.log(" Email cron: Missed timesheet reminder");
 };
 
 // ═════════════════════════════════════════════════════════════════════════════

@@ -7,7 +7,7 @@ import {
 } from "../utils/timeUtils.js";
 
 // ===============================================
-// ✅ FIXED: MANAGER: Get Projects & Tickets Available for Assignment
+// MANAGER: Get Projects & Tickets Available for Assignment
 // Managers now see ONLY their assigned projects (via project_manager_assignment)
 // NOT all projects where they have tickets
 // ===============================================
@@ -25,7 +25,7 @@ export const getManagerProjectsWithTickets = async (req, res) => {
       });
     }
 
-    // ✅ FIXED: Only get projects from project_manager_assignment
+    // Only get projects from project_manager_assignment
     // This ensures managers only see projects they're formally assigned to
     const result = await pool.query(
       `SELECT 
@@ -102,12 +102,12 @@ export const getManagerProjectsWithTickets = async (req, res) => {
 };
 
 // ===============================================
-// ✅ FIXED: MANAGER: Assign Employees/Managers to Ticket
+// MANAGER: Assign Employees/Managers to Ticket
 // Rule:
 // - EMPLOYEE target  -> ticket_assignments
 // - MANAGER target   -> ticket_manager_scope (can be any manager, not just self)
-// ✅ UPDATED: Always INSERT new records, never UPDATE (maintains history)
-// ✅ CROSS-MANAGER ASSIGNMENT NOW ENABLED
+// Always INSERT new records, never UPDATE (maintains history)
+// CROSS-MANAGER ASSIGNMENT NOW ENABLED
 // ===============================================
 export const assignEmployeesToTicket = async (req, res) => {
   try {
@@ -120,7 +120,7 @@ export const assignEmployeesToTicket = async (req, res) => {
       billableHours,
     } = req.body;
 
-    console.log("📥 Assignment Request:", {
+    console.log(" Assignment Request:", {
       ticketId,
       employeeIds,
       projectId,
@@ -142,7 +142,7 @@ export const assignEmployeesToTicket = async (req, res) => {
       });
     }
 
-    // ✅ 1. Get ticket info + total budget
+    // 1. Get ticket info + total budget
     const ticketCheck = await pool.query(
       `SELECT 
          t.ticket_id,
@@ -169,7 +169,7 @@ export const assignEmployeesToTicket = async (req, res) => {
       });
     }
 
-    // ✅ 2. Calculate CURRENT total hours (employees + managers)
+    // 2. Calculate CURRENT total hours (employees + managers)
     const totalHoursQuery = await pool.query(
       `SELECT
       COALESCE((
@@ -192,7 +192,7 @@ export const assignEmployeesToTicket = async (req, res) => {
     const currentlyUsedHours = employeeHours + managerHours;
     const remainingMinutes = Number(totalTicketBudget) - currentlyUsedHours;
 
-    console.log("💰 Budget Check:", {
+    console.log(" Budget Check:", {
       totalBudget: totalTicketBudget,
       employeeHours,
       managerHours,
@@ -200,7 +200,7 @@ export const assignEmployeesToTicket = async (req, res) => {
       remainingMinutes,
     });
 
-    // ✅ 3. Verify manager is assigned to this project
+    // 3. Verify manager is assigned to this project
     const managerAuthCheck = await pool.query(
       `SELECT 1
        FROM project_manager_assignment pa
@@ -212,7 +212,7 @@ export const assignEmployeesToTicket = async (req, res) => {
       [projectId, ticketId, assignedBy],
     );
 
-    console.log("🔐 Manager Auth Check:", {
+    console.log("Manager Auth Check:", {
       projectId,
       assignedBy,
       authorized: managerAuthCheck.rows.length > 0,
@@ -230,7 +230,7 @@ export const assignEmployeesToTicket = async (req, res) => {
 
     for (const targetUserId of employeeIds) {
       try {
-        console.log(`👤 Processing user: ${targetUserId}`);
+        console.log(`Processing user: ${targetUserId}`);
 
         // Validate billable hours
         const minutesToAssign = billableHours;
@@ -243,7 +243,7 @@ export const assignEmployeesToTicket = async (req, res) => {
           continue;
         }
 
-        // ✅ 3. CHECK BUDGET BEFORE ASSIGNMENT
+        // 3. CHECK BUDGET BEFORE ASSIGNMENT
         if (minutesToAssign > remainingMinutes) {
           failures.push({
             employeeId: targetUserId,
@@ -257,7 +257,7 @@ export const assignEmployeesToTicket = async (req, res) => {
           continue;
         }
 
-        // ✅ 4. Resolve user role
+        // 4. Resolve user role
         const roleResult = await pool.query(
           `SELECT
              e.employee_id,
@@ -271,7 +271,7 @@ export const assignEmployeesToTicket = async (req, res) => {
         console.log(` User check result:`, roleResult.rows);
 
         if (roleResult.rows.length === 0) {
-          console.log(` ❌ User not found or inactive`);
+          console.log(` User not found or inactive`);
           failures.push({
             employeeId: targetUserId,
             reason: "User not found or is inactive",
@@ -280,15 +280,15 @@ export const assignEmployeesToTicket = async (req, res) => {
         }
 
         const targetRole = roleResult.rows[0].role;
-        console.log(` 🎯 Target role: ${targetRole}`);
+        console.log(`  Target role: ${targetRole}`);
 
         // ===============================================
         // CASE A: Target is MANAGER
-        // ✅ FIXED: Removed project assignment check
+        // Removed project assignment check
         // Now ANY manager can be assigned to a ticket
         // ===============================================
         if (targetRole === "MANAGER") {
-          console.log(` 👔 Manager detected - can assign any manager`);
+          console.log(`  Manager detected - can assign any manager`);
 
           const existingScope = await pool.query(
             `SELECT id
@@ -298,7 +298,7 @@ export const assignEmployeesToTicket = async (req, res) => {
           );
 
           if (existingScope.rows.length > 0) {
-            console.log(` ❌ Manager already has active assignment`);
+            console.log(` Manager already has active assignment`);
             failures.push({
               employeeId: targetUserId,
               reason: "Manager is already actively assigned to this ticket.",
@@ -320,7 +320,7 @@ export const assignEmployeesToTicket = async (req, res) => {
             ],
           );
 
-          console.log(` ✅ Manager assigned to ticket scope`);
+          console.log(` Manager assigned to ticket scope`);
           assignments.push({
             employee_id: targetUserId,
             role: "MANAGER",
@@ -332,7 +332,7 @@ export const assignEmployeesToTicket = async (req, res) => {
         // ===============================================
         // CASE B: Target is EMPLOYEE
         // ===============================================
-        console.log(` 👨‍💼 Employee detected - assigning to ticket`);
+        console.log(` ‍ Employee detected - assigning to ticket`);
 
         const existing = await pool.query(
           `SELECT ticket_assignments_id
@@ -342,7 +342,7 @@ export const assignEmployeesToTicket = async (req, res) => {
         );
 
         if (existing.rows.length > 0) {
-          console.log(` ❌ Employee already has active assignment`);
+          console.log(` Employee already has active assignment`);
           failures.push({
             employeeId: targetUserId,
             reason: "Employee is already actively assigned to this ticket.",
@@ -350,7 +350,7 @@ export const assignEmployeesToTicket = async (req, res) => {
           continue;
         }
 
-        console.log(` ➕ Creating new assignment`);
+        console.log(`  Creating new assignment`);
         const result = await pool.query(
           `INSERT INTO ticket_assignments
              (ticket_id, employee_id, project_id, client_id, assigned_by, assign_start_date, billable_hours, is_active)
@@ -367,17 +367,17 @@ export const assignEmployeesToTicket = async (req, res) => {
         );
 
         if (result.rows.length > 0) {
-          console.log(` ✅ Assignment successful`);
+          console.log(` Assignment successful`);
           assignments.push(result.rows[0]);
         } else {
-          console.log(` ❌ Database operation returned no rows`);
+          console.log(` Database operation returned no rows`);
           failures.push({
             employeeId: targetUserId,
             reason: "Database operation failed",
           });
         }
       } catch (err) {
-        console.error(` ❌ Error processing user ${targetUserId}:`, err);
+        console.error(` Error processing user ${targetUserId}:`, err);
         failures.push({
           employeeId: targetUserId,
           reason: err.message,
@@ -385,7 +385,7 @@ export const assignEmployeesToTicket = async (req, res) => {
       }
     }
 
-    console.log("📊 Final Results:", {
+    console.log("Final Results:", {
       successCount: assignments.length,
       failureCount: failures.length,
       failures,
@@ -413,7 +413,7 @@ export const assignEmployeesToTicket = async (req, res) => {
 };
 
 // ===============================================
-// ✅ UPDATED: MANAGER: Get Employees for Assignment
+// MANAGER: Get Employees for Assignment
 // NOW INCLUDES: All Employees + ALL Managers (not just self)
 // ===============================================
 export const getManagerEmployees = async (req, res) => {
@@ -429,7 +429,7 @@ export const getManagerEmployees = async (req, res) => {
       });
     }
 
-    // ✅ UPDATED: Include ALL employees AND ALL managers
+    // Include ALL employees AND ALL managers
     const result = await pool.query(
       `SELECT
         e.employee_id,
@@ -468,7 +468,7 @@ export const getManagerEmployees = async (req, res) => {
 // ===============================================
 // MANAGER: Get Ticket Assignments (employees only)
 // Returns EMPLOYEE assignments from ticket_assignments table
-// ✅ INCLUDES: used_hours calculation
+// INCLUDES: used_hours calculation
 // ===============================================
 export const getTicketAssignments = async (req, res) => {
   try {
@@ -485,7 +485,7 @@ export const getTicketAssignments = async (req, res) => {
         ta.assign_start_date AS assign_date,
         ta.billable_hours AS total_allocated_hours,
         ta.is_active,
-        -- ✅ Add used hours calculation
+        -- Add used hours calculation
         COALESCE((
           SELECT SUM(dte.total_hours)
           FROM daily_timesheet_entries dte
@@ -500,7 +500,7 @@ export const getTicketAssignments = async (req, res) => {
 
     const result = await pool.query(query, [ticketId]);
 
-    // ✅ Format the response - return BOTH raw minutes and formatted HH:MM
+    // Format the response - return BOTH raw minutes and formatted HH:MM
     const assignments = result.rows.map((assign) => ({
       ...assign,
       billable_hours: minutesToHHMM(assign.total_allocated_hours), // Raw minutes for frontend state
@@ -561,7 +561,7 @@ export const removeTicketAssignment = async (req, res) => {
 };
 
 // ===============================================
-// ✅ Get Manager Assignments for a Ticket
+// Get Manager Assignments for a Ticket
 // Returns managers assigned to this ticket via ticket_manager_scope
 // ===============================================
 export const getManagerAssignmentsForTicket = async (req, res) => {
@@ -583,7 +583,7 @@ export const getManagerAssignmentsForTicket = async (req, res) => {
         tms.assign_start_date,
         tms.assign_end_date,
         tms.is_active,
-        -- ✅ Add used hours calculation
+        -- Add used hours calculation
         COALESCE((
           SELECT SUM(dte.total_hours)
           FROM daily_timesheet_entries dte
@@ -599,7 +599,7 @@ export const getManagerAssignmentsForTicket = async (req, res) => {
 
     const result = await pool.query(query, [ticketId]);
 
-    // ✅ Format the response - return BOTH raw minutes and formatted HH:MM
+    // Format the response - return BOTH raw minutes and formatted HH:MM
     const managers = result.rows.map((mgr) => ({
       ...mgr,
       billable_hours: mgr.billable_hours, // Keep raw minutes
@@ -660,10 +660,10 @@ export const removeManagerScope = async (req, res) => {
 };
 
 // ===============================================
-// ✅ UPDATED: Update Manager Scope Hours
+// Update Manager Scope Hours
 // Updates billable hours on an existing active manager scope assignment
 // Used when manager wants to adjust hours without creating new history record
-// ✅ AUTO-RECALCULATES Draft/Submitted timesheet entries when hours change
+// AUTO-RECALCULATES Draft/Submitted timesheet entries when hours change
 // ===============================================
 export const updateManagerScope = async (req, res) => {
   try {
@@ -672,7 +672,7 @@ export const updateManagerScope = async (req, res) => {
     const requestingUserId = req.user?.id;
     const requestingUserRole = req.user?.role;
 
-    console.log("📝 Update Manager Scope Request:", {
+    console.log(" Update Manager Scope Request:", {
       scopeId,
       billableHours,
       assignEndDate,
@@ -745,7 +745,7 @@ export const updateManagerScope = async (req, res) => {
       employeeHours + otherManagerHours + Number(newBillableMinutes);
     const ticketLimit = Number(scope.ticket_hours || 0);
 
-    console.log("💰 Budget Check:", {
+    console.log(" Budget Check:", {
       employeeHours,
       otherManagerHours,
       newManagerHours: newBillableMinutes,
@@ -787,15 +787,15 @@ export const updateManagerScope = async (req, res) => {
 
     const result = await pool.query(updateQuery, updateParams);
 
-    console.log("✅ Manager scope updated successfully");
+    console.log("Manager scope updated successfully");
 
-    // ✅ AUTO-RECALCULATION: Check if billable_hours changed
+    // AUTO-RECALCULATION: Check if billable_hours changed
     let entriesRecalculated = 0;
     let recalculationError = false;
 
     if (oldBillableMinutes !== newBillableMinutes) {
       console.log(
-        `📊 Manager billable minutes changed from ${oldBillableMinutes} to ${newBillableMinutes} - triggering recalculation`,
+        `Manager billable minutes changed from ${oldBillableMinutes} to ${newBillableMinutes} - triggering recalculation`,
       );
 
       try {
@@ -804,10 +804,10 @@ export const updateManagerScope = async (req, res) => {
           "manager",
         );
         console.log(
-          `✅ Auto-recalculated ${entriesRecalculated} Draft/Submitted entries`,
+          `Auto-recalculated ${entriesRecalculated} Draft/Submitted entries`,
         );
       } catch (recalcError) {
-        console.error("⚠️ Auto-recalculation failed:", recalcError);
+        console.error("Auto-recalculation failed:", recalcError);
         recalculationError = true;
         // Don't fail the main update, just log the error
       }
@@ -822,7 +822,7 @@ export const updateManagerScope = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error("❌ Update manager scope error:", error);
+    console.error("Update manager scope error:", error);
     res.status(500).json({
       error: "Failed to update manager scope",
       details: error.message,
@@ -833,7 +833,7 @@ export const updateManagerScope = async (req, res) => {
 // ===============================================
 //updateEmployeeAssignmentByManager
 // Updates billable hours on an existing active employee assignment
-// ✅ AUTO-RECALCULATES Draft/Submitted timesheet entries when hours change
+// AUTO-RECALCULATES Draft/Submitted timesheet entries when hours change
 // ===============================================
 export const updateEmployeeAssignmentByManager = async (req, res) => {
   try {

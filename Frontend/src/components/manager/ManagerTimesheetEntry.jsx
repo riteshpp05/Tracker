@@ -40,6 +40,7 @@ import {
   ChevronLeft,
   Clock,
   XCircle,
+  Lock,
 } from "lucide-react";
 import { toast } from "sonner";
 import timesheetService from "../../services/timesheetService";
@@ -50,7 +51,7 @@ import { format, startOfWeek, addDays, isSameDay } from "date-fns";
 import { TimesheetCalendar } from "../ui/TimesheetCalendar.jsx";
 
 // ============================================
-// ✅ MINUTES-BASED TIME UTILITIES
+// MINUTES-BASED TIME UTILITIES
 // ============================================
 
 /**
@@ -194,7 +195,7 @@ const MAX_ENTRY_MINUTES = 24 * 60; // 1440 minutes = 24 hours
 const MIN_DAILY_MINUTES = 8 * 60; // 480 minutes
 const SELECTED_DATE_KEY = "manager_timesheet_selected_date";
 
-// ✅ STATUS MAPPING
+// STATUS MAPPING
 const STATUS_MAP = {
   1: "Draft",
   2: "Submitted",
@@ -392,7 +393,7 @@ export function ManagerTimesheetEntry() {
     );
   }, [entries, selectedDay]);
 
-  // ✅ FIXED: All calculations in minutes
+  // All calculations in minutes
   const weekTotalMinutes = useMemo(
     () => entries.reduce((sum, e) => sum + Number(e.total_hours || 0), 0),
     [entries],
@@ -454,7 +455,7 @@ export function ManagerTimesheetEntry() {
       }
     });
 
-    // ✅ Validate Monday–Saturday (mandatory)
+    // Validate Monday–Saturday (mandatory)
     const weekdays = weekDates.filter((d) => d.getDay() !== 0);
 
     const weekdaysValid = weekdays.every((d) => {
@@ -464,7 +465,7 @@ export function ManagerTimesheetEntry() {
 
     if (!weekdaysValid) return false;
 
-    // ✅ Validate Sunday (optional, only max)
+    // Validate Sunday (optional, only max)
     const sunday = weekDates.find((d) => d.getDay() === 0);
     if (sunday) {
       const sundayMinutes = dailyTotals[toIso(sunday)] || 0;
@@ -538,7 +539,7 @@ export function ManagerTimesheetEntry() {
     fetchTasks();
   }, [form.projectId]);
 
-  // ✅ Load entries function
+  // Load entries function
   const loadEntries = async () => {
     setLoading(true);
     try {
@@ -564,23 +565,21 @@ export function ManagerTimesheetEntry() {
         entry_date: entry.entry_date.split("T")[0],
         ticket_name: entry.ticket_name || entry.activity_name,
         task_name: entry.task_name,
-        // ✅ FIXED: Values are already in minutes from backend
+        // Values are already in minutes from backend
         total_hours: Number(entry.total_hours || 0),
         billable_hours: Number(entry.billable_hours || 0),
         non_billable_hours: Number(entry.non_billable_hours || 0),
       }));
       setEntries(loadedEntries);
-
-      console.log("✅ Loaded entries:", loadedEntries);
     } catch (err) {
-      console.error("❌ Load error:", err);
+      console.error("Load error:", err);
       toast.error("Failed to load timesheet data");
     } finally {
       setLoading(false);
     }
   };
 
-  // ✅ Load ALL entries for calendar color coding
+  // Load ALL entries for calendar color coding
   const loadAllEntriesForCalendar = async () => {
     try {
       if (!user || !user.id) return;
@@ -604,13 +603,8 @@ export function ManagerTimesheetEntry() {
         non_billable_hours: Number(entry.non_billable_hours || 0),
       }));
       setAllEntries(loadedAllEntries);
-
-      console.log(
-        "✅ Loaded all entries for calendar:",
-        loadedAllEntries.length,
-      );
     } catch (err) {
-      console.error("❌ Load all entries error:", err);
+      console.error("Load all entries error:", err);
     }
   };
 
@@ -710,7 +704,7 @@ export function ManagerTimesheetEntry() {
       taskId: entry.task_id ?? "",
       ticketNumber: entry.ticket_number ?? "",
       description: entry.description ?? "",
-      hours: minutesToHHMM(entry.total_hours), // ✅ Convert minutes to HH:MM
+      hours: minutesToHHMM(entry.total_hours), // Convert minutes to HH:MM
     });
     setDialogOpen(true);
   };
@@ -737,17 +731,17 @@ export function ManagerTimesheetEntry() {
       return;
     }
 
-    // ✅ FIXED: Validate HH:MM format
+    // Validate HH:MM format
     const error = getHHMMError(hours, MAX_ENTRY_MINUTES);
     if (error) {
       toast.error(error);
       return;
     }
 
-    // ✅ FIXED: Convert to minutes
+    // Convert to minutes
     const minutes = hhmmToMinutes(hours);
 
-    // ✅ FIXED: Check daily limit in minutes
+    // Check daily limit in minutes
     const currentDailyMinutes = entriesForSelectedDay.reduce(
       (sum, e) => sum + Number(e.total_hours || 0),
       0,
@@ -775,7 +769,7 @@ export function ManagerTimesheetEntry() {
         ticketId,
         taskId,
         ticketNumber: ticketNumber || null,
-        hoursLogged: minutes, // ✅ Send minutes to backend
+        hoursLogged: minutes, // Send minutes to backend
         description: description || null,
       };
 
@@ -905,7 +899,7 @@ export function ManagerTimesheetEntry() {
       // Skip if no Sunday entry
       if (isSunday && dayMinutes === 0) continue;
 
-      // ✅ Sunday → ONLY max validation
+      // Sunday → ONLY max validation
       if (isSunday) {
         if (dayMinutes > MAX_DAILY_MINUTES) {
           toast.error(
@@ -918,7 +912,7 @@ export function ManagerTimesheetEntry() {
         continue;
       }
 
-      // ✅ Monday–Saturday → min + max validation
+      // Monday–Saturday → min + max validation
       if (dayMinutes < MIN_DAILY_MINUTES) {
         toast.error(
           `${format(date, "EEEE")} must have at least ${minutesToHHMM(
@@ -948,7 +942,7 @@ export function ManagerTimesheetEntry() {
       await loadEntries();
       await loadAllEntriesForCalendar(); // Refresh calendar data
     } catch (err) {
-      console.error("❌ Submit error:", err);
+      console.error("Submit error:", err);
       toast.error(err.response?.data?.error || "Failed to submit timesheet");
     } finally {
       setSubmitting(false);
@@ -1023,9 +1017,9 @@ export function ManagerTimesheetEntry() {
             {isWeekSubmitted && (
               <Badge
                 variant="secondary"
-                className="bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800"
+                className="bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800 flex items-center"
               >
-                🔒 Locked
+                <Lock className="w-3 h-3 mr-1" /> Locked
               </Badge>
             )}
           </div>

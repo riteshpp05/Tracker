@@ -9,8 +9,8 @@ import {
   getAssignmentsByTicket,
   getManagerAssignmentsForTicket,
   unassignEmployee,
-  getAssigneesForProject, // ✅ UPDATED: Now used by both Admin and Manager
-  getAllAssigneesForAdmin, // ✅ Now project-aware (requires projectId)
+  getAssigneesForProject, // Now used by both Admin and Manager
+  getAllAssigneesForAdmin, // Now project-aware (requires projectId)
   removeManagerScope,
   updateTicketAssignment,
   updateManagerScopeHours,

@@ -38,7 +38,7 @@ const authenticateToken = async (req, res, next) => {
         user = result.rows[0];
       }
     } catch (dbErr) {
-      console.warn("⚠️ Database query failed in authMiddleware, falling back to token payload:", dbErr.message);
+      console.warn("[AuthMiddleware] Database lookup failed, using token payload:", dbErr.message);
     }
 
     if (user && !user.is_active) {

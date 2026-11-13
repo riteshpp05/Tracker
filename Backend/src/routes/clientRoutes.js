@@ -5,7 +5,7 @@ import {
   createClient,
   updateClient,
   deleteClient,
-  reactivateClient, // ✅ NEW: Import reactivate function
+  reactivateClient, // Import reactivate function
 } from "../controllers/clientController.js";
 import {
   authenticateToken,
@@ -18,7 +18,7 @@ const router = express.Router();
 // SPECIFIC ROUTES FIRST (before /:id)
 // ========================================
 
-// ✅ NEW: Reactivate client (ADMIN only)
+// Reactivate client (ADMIN only)
 // Must be before /:id routes to avoid conflict
 router.patch(
   "/:id/reactivate",

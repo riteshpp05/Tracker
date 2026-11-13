@@ -1,7 +1,7 @@
 import pool from "../../config/database.js";
 
 // ===============================================
-// ✅ UPDATED: GET ASSIGNED PROJECTS
+// GET ASSIGNED PROJECTS
 // Manager now sees projects from BOTH:
 // 1. project_manager_assignment (traditional)
 // 2. ticket_manager_scope (new flexible assignments)
@@ -135,7 +135,7 @@ export const getAssignedProjectsForTimesheet = async (req, res) => {
 
 // ===============================================
 // GET ASSIGNED TICKETS (per project, for dropdown)
-// ✅ FIXED: Use entryDate instead of CURRENT_DATE for expiration checks
+// Use entryDate instead of CURRENT_DATE for expiration checks
 // ===============================================
 
 export const getAssignedTicketsForTimesheet = async (req, res) => {
@@ -143,7 +143,7 @@ export const getAssignedTicketsForTimesheet = async (req, res) => {
     const userId = req.user?.id;
     const userRole = req.user?.role;
     const { projectId } = req.params;
-    const { entryDate } = req.query; // ✅ FIXED: Extract entryDate from query params
+    const { entryDate } = req.query; // Extract entryDate from query params
     if (!userId || !projectId) {
       return res.status(400).json({ error: "Missing required parameters" });
     }
@@ -210,7 +210,7 @@ export const getAssignedTicketsForTimesheet = async (req, res) => {
           AND tms.manager_id = $2
           AND tms.is_active  = TRUE
           AND (
-            -- ✅ FIXED: Include tickets within valid date range (start_date <= entryDate <= end_date)
+            -- FIXED: Include tickets within valid date range (start_date <= entryDate <= end_date)
             (
 (t.start_date IS NULL OR t.start_date <= $3::DATE)
 AND
@@ -272,7 +272,7 @@ END,
           AND ta.is_active   = TRUE
           AND t.is_active    = TRUE
           AND (
-            -- ✅ FIXED: Include tickets within valid date range (start_date <= entryDate <= end_date)
+            -- FIXED: Include tickets within valid date range (start_date <= entryDate <= end_date)
             (
 (t.start_date IS NULL OR t.start_date <= $3::DATE)
 AND
@@ -328,7 +328,7 @@ END,
 };
 // ===============================================
 // GET USER'S DETAILED TICKETS (My Tickets)
-// ✅ UPDATED: Show all tickets (active + expired with entries)
+// Show all tickets (active + expired with entries)
 // ===============================================
 export const getEmployeeAssignedTickets = async (req, res) => {
   try {
@@ -339,7 +339,7 @@ export const getEmployeeAssignedTickets = async (req, res) => {
     let params = [userId];
 
     if (userRole === "MANAGER") {
-      // ✅ MANAGER query - uses ticket_manager_assign_id
+      // MANAGER query - uses ticket_manager_assign_id
       query = `
         SELECT 
           tms.id                           AS assignment_id,
@@ -383,7 +383,7 @@ export const getEmployeeAssignedTickets = async (req, res) => {
           t.ticket_name
       `;
     } else {
-      // ✅ EMPLOYEE query - uses ticket_assign_id
+      // EMPLOYEE query - uses ticket_assign_id
       query = `
         SELECT 
           ta.ticket_assignments_id           AS assignment_id,

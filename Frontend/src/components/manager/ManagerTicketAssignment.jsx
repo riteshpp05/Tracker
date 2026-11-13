@@ -219,7 +219,6 @@ export function ManagerTicketAssignmentPage() {
       });
 
       setAssignmentMap(newMap);
-      console.log("Employees list:", employees);
     } catch (error) {
       console.error("Failed to fetch assignments:", error);
       toast.error("Failed to load current assignments");
@@ -309,12 +308,6 @@ export function ManagerTicketAssignmentPage() {
     try {
       // If assignment already exists (saved), UPDATE it
       if (data.saved && data.assignmentId) {
-        console.log("✏️ Updating existing assignment:", {
-          assignmentId: data.assignmentId,
-          type: data.type,
-          minutes,
-        });
-
         if (data.type === "manager") {
           // Update manager scope
           await api.patch(
@@ -330,8 +323,6 @@ export function ManagerTicketAssignmentPage() {
         toast.success("Assignment hours updated successfully");
       } else {
         // If new assignment, CREATE it
-        console.log("➕ Creating new assignment");
-
         // Get clientId from the selected project
         const selectedProject = projects.find(
           (p) => p.project_id === selectedProjectId,
@@ -536,7 +527,7 @@ export function ManagerTicketAssignmentPage() {
                           </div>
                         </TableCell>
                         <TableCell>
-                          {/* ✅ UPDATED: Colored Badge */}
+                          {/* UPDATED: Colored Badge */}
                           <Badge className={getStatusBadgeColor(ticket.status)}>
                             {ticket.status}
                           </Badge>
@@ -550,7 +541,7 @@ export function ManagerTicketAssignmentPage() {
                           {minutesToHHMM(ticket.billable_hours) || 0} hrs
                         </TableCell>
                         <TableCell className="text-right">
-                          {/* ✅ UPDATED: Primary Button with rounded-md */}
+                          {/* UPDATED: Primary Button with rounded-md */}
                           <Button
                             variant="default"
                             size="sm"

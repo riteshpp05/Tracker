@@ -19,7 +19,7 @@ export const getDepartments = async (req, res) => {
 };
 
 // ===============================================
-// ✅ NEW: GET TASKS BY DEPARTMENT AND PROJECT
+// GET TASKS BY DEPARTMENT AND PROJECT
 // Filters tasks based on user's department AND project type
 // ===============================================
 export const getTasksByDepartmentAndProject = async (req, res) => {
@@ -61,7 +61,7 @@ export const getTasksByDepartmentAndProject = async (req, res) => {
       commonDeptRes.rows.length > 0 ? commonDeptRes.rows[0].id : null;
 
     console.log(
-      "🔍 Fetching tasks for departmentId:",
+      " Fetching tasks for departmentId:",
       departmentIdResolved,
       "projectId:",
       projectId,
@@ -89,7 +89,7 @@ export const getTasksByDepartmentAndProject = async (req, res) => {
         } else {
           projectType = extractProjectType(project_name);
           console.log(
-            `📋 Detected project type "${projectType}" from "${project_name}"`,
+            `Detected project type "${projectType}" from "${project_name}"`,
           );
         }
       }
@@ -183,7 +183,7 @@ export const getTasksByDepartmentAndProject = async (req, res) => {
     const result = await pool.query(query, params);
 
     console.log(
-      `✅ Found ${result.rows.length} tasks` +
+      `Found ${result.rows.length} tasks` +
         (isDefaultProject ? " (AIS Internal Billing)" : "") +
         (projectType ? ` (${projectType})` : ""),
     );
@@ -195,7 +195,7 @@ export const getTasksByDepartmentAndProject = async (req, res) => {
       projectType,
     });
   } catch (err) {
-    console.error("❌ getTasksByDepartmentAndProject error:", err);
+    console.error("getTasksByDepartmentAndProject error:", err);
     res.status(500).json({
       error: "Failed to fetch tasks",
       details: err.message,
@@ -204,14 +204,14 @@ export const getTasksByDepartmentAndProject = async (req, res) => {
 };
 
 // ===============================================
-// ✅ HELPER: Extract project type from project name
+// HELPER: Extract project type from project name
 // ===============================================
 function extractProjectType(projectName) {
   if (!projectName) return null;
 
   const name = projectName.toUpperCase();
 
-  // ✅ Map project name patterns to internal_project values in task_master
+  // Map project name patterns to internal_project values in task_master
   // Priority order matters - check more specific patterns first
 
   if (name.includes("AMS") || name.startsWith("AMS_")) {
@@ -226,12 +226,12 @@ function extractProjectType(projectName) {
     return "Turnkey Project";
   }
 
-  // ✅ Add more mappings as needed based on your project naming conventions
+  // Add more mappings as needed based on your project naming conventions
   // Examples:
   // if (name.includes('SUPPORT')) return 'Support';
   // if (name.includes('MAINTENANCE')) return 'Maintenance';
 
-  // ✅ Default: Try to extract first word before underscore or space
+  // Default: Try to extract first word before underscore or space
   const parts = projectName.split(/[_\s-]/);
   if (parts.length > 0) {
     const firstPart = parts[0].trim();
@@ -252,7 +252,7 @@ function extractProjectType(projectName) {
     }
   }
 
-  // ✅ No match found - return null to show all department tasks
+  // No match found - return null to show all department tasks
   return null;
 }
 
@@ -271,7 +271,7 @@ export const getTasksByDepartment = async (req, res) => {
         .json({ error: "departmentId or department name required" });
     }
 
-    console.log("🔍 Fetching tasks for department:", deptFilter);
+    console.log(" Fetching tasks for department:", deptFilter);
 
     const query = `
       SELECT 
@@ -291,7 +291,7 @@ export const getTasksByDepartment = async (req, res) => {
     const result = await pool.query(query, [deptFilter]);
 
     console.log(
-      `✅ Found ${result.rows.length} tasks for department: ${deptFilter}`,
+      `Found ${result.rows.length} tasks for department: ${deptFilter}`,
     );
 
     res.json({
@@ -299,7 +299,7 @@ export const getTasksByDepartment = async (req, res) => {
       count: result.rows.length,
     });
   } catch (err) {
-    console.error("❌ getTasksByDepartment error:", err);
+    console.error("getTasksByDepartment error:", err);
     res.status(500).json({
       error: "Failed to fetch tasks",
       details: err.message,
@@ -344,7 +344,7 @@ export const getAllTasks = async (req, res) => {
 export const createTask = async (req, res) => {
   const { department, internalProject, task } = req.body;
 
-  // ✅ UPDATED: All 3 fields are now mandatory
+  // All 3 fields are now mandatory
   if (!department || !department.trim()) {
     return res.status(400).json({ error: "Department is required" });
   }
@@ -367,13 +367,13 @@ export const createTask = async (req, res) => {
       );
 
       if (deptResult.rows.length === 0) {
-        // ✅ NEW: Create new department if it doesn't exist
+        // Create new department if it doesn't exist
         const newDept = await pool.query(
           `INSERT INTO departments (name) VALUES ($1) RETURNING id`,
           [department.trim()]
         );
         deptId = newDept.rows[0].id;
-        console.log(`✅ Created new department: ${department.trim()}`);
+        console.log(`Created new department: ${department.trim()}`);
       } else {
         deptId = deptResult.rows[0].id;
       }
@@ -390,11 +390,11 @@ export const createTask = async (req, res) => {
 
     const result = await pool.query(query, [
       deptId,
-      internalProject.trim(), // ✅ Now mandatory, not NULL
+      internalProject.trim(), // Now mandatory, not NULL
       task.trim(),
     ]);
 
-    console.log(`✅ Task created: ${task.trim()}`);
+    console.log(`Task created: ${task.trim()}`);
 
     res.status(201).json({
       message: "Task created successfully",
@@ -418,7 +418,7 @@ export const updateTask = async (req, res) => {
   const { id } = req.params;
   const { department, internalProject, task } = req.body;
 
-  // ✅ UPDATED: All 3 fields are now mandatory
+  // All 3 fields are now mandatory
   if (!department || !department.trim()) {
     return res.status(400).json({ error: "Department is required" });
   }
@@ -463,7 +463,7 @@ export const updateTask = async (req, res) => {
 
     const result = await pool.query(query, [
       deptId,
-      internalProject.trim(), // ✅ Now mandatory, not NULL
+      internalProject.trim(), // Now mandatory, not NULL
       task.trim(),
       id,
     ]);
@@ -472,7 +472,7 @@ export const updateTask = async (req, res) => {
       return res.status(404).json({ error: "Task not found" });
     }
 
-    console.log(`✅ Task updated: ${task.trim()}`);
+    console.log(`Task updated: ${task.trim()}`);
 
     res.json({
       message: "Task updated successfully",
@@ -505,7 +505,7 @@ export const deleteTask = async (req, res) => {
       return res.status(404).json({ error: "Task not found" });
     }
 
-    console.log(`✅ Task deleted: ${id}`);
+    console.log(`Task deleted: ${id}`);
 
     res.json({ message: "Task deleted successfully" });
   } catch (error) {
@@ -521,7 +521,7 @@ export const deleteTask = async (req, res) => {
 };
 
 // ===============================================
-// ✅ NEW: REACTIVATE TASK
+// REACTIVATE TASK
 // PATCH /api/tasks/:id/reactivate
 // ===============================================
 export const reactivateTask = async (req, res) => {
@@ -562,14 +562,14 @@ export const reactivateTask = async (req, res) => {
       [id]
     );
 
-    console.log(`✅ Task reactivated: ${task.task} (${id})`);
+    console.log(`Task reactivated: ${task.task} (${id})`);
 
     res.json({
       message: "Task reactivated successfully",
       task: result.rows[0],
     });
   } catch (error) {
-    console.error("❌ Reactivate task error:", error);
+    console.error("Reactivate task error:", error);
     res.status(500).json({
       error: "Failed to reactivate task",
       details: error.message,

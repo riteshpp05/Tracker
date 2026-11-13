@@ -112,7 +112,7 @@ if (!process.env.VERCEL && !process.env.AWS_LAMBDA_FUNCTION_NAME) {
       fs.mkdirSync(uploadsPath, { recursive: true });
     }
   } catch (err) {
-    console.warn("⚠️ Uploads dir skipped (read-only filesystem):", err.message);
+    console.warn("[Server] Uploads directory skipped (read-only filesystem):", err.message);
   }
 }
 app.use("/uploads", express.static(uploadsPath));
@@ -158,7 +158,7 @@ if (!process.env.VERCEL && process.env.NODE_ENV !== "test") {
 // Start server (only if run directly or not running in Vercel serverless or test environment)
 if (!process.env.VERCEL && process.env.NODE_ENV !== "test") {
   app.listen(PORT, "0.0.0.0", () => {
-    console.log(`🚀 Shende Industries Server running on port ${PORT} in ${process.env.NODE_ENV || "development"} mode`);
+    console.log(`[Server] Enterprise Portal API server listening on port ${PORT} [${process.env.NODE_ENV || "development"}]`);
   });
 }
 

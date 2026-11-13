@@ -1,7 +1,6 @@
 import axios from "axios";
 
 const API_URL = import.meta.env.VITE_API_URL || "/api";
-console.log("API URL:", API_URL); // Debug
 
 // Simple in-memory cache
 const cache = new Map();
@@ -50,7 +49,7 @@ api.interceptors.request.use(
 
     // Debug logging in dev only if enabled
     if (import.meta.env.DEV && import.meta.env.VITE_DEBUG_API === "true") {
-      console.log("🔒 API Request:", config.method?.toUpperCase(), config.url);
+      console.debug("[API Request]", config.method?.toUpperCase(), config.url);
     }
 
     return config;
@@ -91,13 +90,8 @@ api.interceptors.response.use(
     }
 
     // 2. Auto-Clear Cache on Mutation (POST, PUT, DELETE, PATCH)
-    // This ensures lists are refreshed immediately after any data change
+    // Ensures lists are refreshed immediately after any data change
     if (["post", "put", "delete", "patch"].includes(response.config.method)) {
-      if (import.meta.env.DEV) {
-        console.log(
-          `♻️ Mutation detected (${response.config.method.toUpperCase()}), clearing cache...`
-        );
-      }
       clearCache();
     }
 
@@ -150,8 +144,6 @@ api.interceptors.response.use(
       }
 
       try {
-        console.log("🔄 Attempting token refresh...");
-
         // Try /auth/refresh-token first, with fallback to /auth/refresh
         let response;
         try {
@@ -188,7 +180,6 @@ api.interceptors.response.use(
         return api(originalRequest);
       } catch (refreshError) {
         processQueue(refreshError, null);
-        console.error("❌ Refresh failed, clearing session:", refreshError);
 
         localStorage.removeItem("accessToken");
         localStorage.removeItem("refreshToken");
@@ -244,13 +235,11 @@ const clearCache = (pattern) => {
     keys.forEach((key) => {
       if (key.includes(pattern)) {
         cache.delete(key);
-        console.log("🧹 Cleared cache for:", key);
       }
     });
   } else {
     // Clear all cache
     cache.clear();
-    console.log("🧹 Cleared all cache");
   }
 };
 

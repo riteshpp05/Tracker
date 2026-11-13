@@ -6,7 +6,7 @@ import {
   updateProject,
   deleteProject,
   getProjectsByClient,
-  reactivateProject, // ✅ NEW: Import reactivate function
+  reactivateProject, // Import reactivate function
 } from "../controllers/projectController.js";
 import {
   authenticateToken,
@@ -27,7 +27,7 @@ const router = express.Router();
 // Get projects by client
 router.get("/client/:clientId", authenticateToken, getProjectsByClient);
 
-// ✅ NEW: Reactivate project (ADMIN only)
+// Reactivate project (ADMIN only)
 // Must be before /:id routes to avoid conflict
 router.patch(
   "/:id/reactivate",

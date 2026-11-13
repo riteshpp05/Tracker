@@ -55,13 +55,15 @@ const poolConfig = connectionString
 
 const pool = new Pool(poolConfig);
 
-// Test database connection
+// Database connection events
 pool.on("connect", () => {
-  console.log("✅ Database connected successfully");
+  if (process.env.NODE_ENV !== "test") {
+    console.log("[Database] Client connected to pool");
+  }
 });
 
 pool.on("error", (err) => {
-  console.error("❌ Unexpected database pool error:", err.message);
+  console.error("[Database] Unexpected client error:", err.message);
   // Do not exit in serverless/production to allow lambdas to recover
   if (!process.env.VERCEL && process.env.NODE_ENV !== "production") {
     // optional debug in local

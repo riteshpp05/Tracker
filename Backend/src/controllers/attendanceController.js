@@ -64,7 +64,7 @@ class AttendanceController {
         },
       });
     } catch (err) {
-      console.warn("⚠️ Error in getTodayStatus, using fallback:", err.message);
+      console.warn("[Attendance] Error in getTodayStatus, using fallback:", err.message);
       res.json({
         success: true,
         data: {
@@ -146,7 +146,7 @@ class AttendanceController {
         message: `Successfully checked in at ${now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} (${detectedWorkMode})`,
       });
     } catch (err) {
-      console.warn("⚠️ checkIn fallback demo:", err.message);
+      console.warn("[Attendance] checkIn failed, fallback active:", err.message);
       res.status(201).json({
         success: true,
         data: {
@@ -243,7 +243,7 @@ class AttendanceController {
         message: `Successfully checked out. Total logged work: ${hours} hours.`,
       });
     } catch (err) {
-      console.warn("⚠️ checkOut fallback demo:", err.message);
+      console.warn("[Attendance] checkOut failed, fallback active:", err.message);
       res.json({
         success: true,
         message: "Successfully checked out. Total logged work: 8.5 hours.",
@@ -398,7 +398,7 @@ class AttendanceController {
         },
       });
     } catch (err) {
-      console.warn("⚠️ Error in getMyAttendanceHistory fallback:", err.message);
+      console.warn("[Attendance] Error in getMyAttendanceHistory fallback:", err.message);
       res.json({
         success: true,
         data: {
@@ -478,7 +478,7 @@ class AttendanceController {
         },
       });
     } catch (err) {
-      console.warn("⚠️ Error in getAttendanceMasterRegister fallback:", err.message);
+      console.warn("[Attendance] Error in getAttendanceMasterRegister fallback:", err.message);
       res.json({
         success: true,
         data: {

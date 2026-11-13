@@ -61,7 +61,7 @@ export const createEntry = async (req, res) => {
     const description = req.body.description;
     const billable = req.body.billable ?? req.body.is_billable ?? true;
 
-    // ✅ FIXED: Convert to minutes (supports HH:MM, decimal, or minutes)
+    // Convert to minutes (supports HH:MM, decimal, or minutes)
     const minutesToAdd = Number(hoursLogged);
 
     if (!minutesToAdd || minutesToAdd <= 0 || isNaN(minutesToAdd)) {
@@ -74,7 +74,7 @@ export const createEntry = async (req, res) => {
     const entryDateObj = new Date(entryDate);
 
     // ===================================================
-    // 🚫 Block entry if week already submitted
+    //  Block entry if week already submitted
     // ===================================================
 
     const weekCheck = await pool.query(
@@ -149,7 +149,7 @@ export const createEntry = async (req, res) => {
       });
     }
 
-    // ✅ FIXED: Use minutes-based limits
+    // Use minutes-based limits
     const MAX_ENTRY_MINUTES = 24 * 60; // 1440 minutes = 24 hours
     const MAX_DAILY_MINUTES = 24 * 60; // 1440 minutes = 24 hours
 
@@ -160,7 +160,7 @@ export const createEntry = async (req, res) => {
     }
 
     // ===================================================
-    // ✅ 3. ROLE-BASED ASSIGNMENT FETCHING
+    // 3. ROLE-BASED ASSIGNMENT FETCHING
     // ===================================================
     let assignmentId = null;
     let assignmentType = null; // 'employee' or 'manager'
@@ -198,7 +198,7 @@ export const createEntry = async (req, res) => {
       assignmentType = "manager";
       maxBillableMinutes = Number(managerScopeData.rows[0].billable_hours || 0);
 
-      // ✅ FIXED: Determine manager_id based on who assigned the ticket
+      // Determine manager_id based on who assigned the ticket
       const assignedBy = managerScopeData.rows[0].assigned_by;
 
       if (assignedBy) {
@@ -216,7 +216,7 @@ export const createEntry = async (req, res) => {
         if (assignerRole === "MANAGER") {
           // Cross-manager assignment
           managerId = assignedBy;
-          console.log(`🔄 Cross-manager assignment detected:`, {
+          console.log(`Cross-manager assignment detected:`, {
             assignee: employeeId,
             assigner: assignedBy,
             manager_id: managerId,
@@ -224,7 +224,7 @@ export const createEntry = async (req, res) => {
         } else if (assignerRole === "ADMIN") {
           // Admin assigned ticket to Manager
           managerId = assignedBy;
-          console.log(`✅ Admin assigned ticket to Manager:`, {
+          console.log(`Admin assigned ticket to Manager:`, {
             assignee: employeeId,
             admin: assignedBy,
             manager_id: managerId,
@@ -232,16 +232,16 @@ export const createEntry = async (req, res) => {
         } else {
           // Unknown role - set to NULL (Admin will approve)
           managerId = null;
-          console.log(`⚠️ Unknown assigner role - Admin will approve`);
+          console.log(`Unknown assigner role - Admin will approve`);
         }
       } else {
         // No assigned_by (self-assignment) - set to NULL
         managerId = null;
-        console.log(`✅ Self-assignment - Admin will approve`);
+        console.log(`Self-assignment - Admin will approve`);
       }
 
       console.log(
-        `✅ Manager assignment found: ticket_manager_scope.id = ${assignmentId}, billable_hours = ${maxBillableMinutes}m, manager_id = ${managerId}`,
+        `Manager assignment found: ticket_manager_scope.id = ${assignmentId}, billable_hours = ${maxBillableMinutes}m, manager_id = ${managerId}`,
       );
     } else if (userRole === "ADMIN" || userRole === "HR") {
       // --- ADMIN / HR: Can log time without assignment ---
@@ -299,12 +299,12 @@ export const createEntry = async (req, res) => {
       }
 
       console.log(
-        `✅ Employee assignment found: ticket_assignments_id = ${assignmentId}, billable_hours = ${maxBillableMinutes}m`,
+        `Employee assignment found: ticket_assignments_id = ${assignmentId}, billable_hours = ${maxBillableMinutes}m`,
       );
     }
 
     // ===================================================
-    // ✅ 4. CHECK FOR EXISTING ENTRY (MERGE LOGIC)
+    // 4. CHECK FOR EXISTING ENTRY (MERGE LOGIC)
     // ===================================================
     let existingEntryQuery;
     let existingEntryParams;
@@ -369,7 +369,7 @@ export const createEntry = async (req, res) => {
       existingEntryParams,
     );
 
-    // ✅ FIXED: Calculate daily total in minutes
+    // Calculate daily total in minutes
     let dailySumQuery;
     let dailySumParams;
 
@@ -402,7 +402,7 @@ export const createEntry = async (req, res) => {
     }
 
     // ===================================================
-    // ✅ 5. CALCULATE BILLABLE HOURS (IN MINUTES)
+    // 5. CALCULATE BILLABLE HOURS (IN MINUTES)
     // ===================================================
     let finalBillable = 0;
     let finalNonBillable = 0;
@@ -428,7 +428,7 @@ export const createEntry = async (req, res) => {
         maxBillableMinutes - usedBillableMinutes,
       );
 
-      console.log(`📊 Billable calculation (CREATE):`, {
+      console.log(`Billable calculation (CREATE):`, {
         maxBillableMinutes: `${maxBillableMinutes}m (${minutesToHHMM(maxBillableMinutes)})`,
         usedBillableMinutes: `${usedBillableMinutes}m (${minutesToHHMM(usedBillableMinutes)})`,
         remainingMinutes: `${remainingMinutes}m (${minutesToHHMM(remainingMinutes)})`,
@@ -443,7 +443,7 @@ export const createEntry = async (req, res) => {
       }
 
       console.log(
-        `✅ Billable split: ${finalBillable}m (${minutesToHHMM(finalBillable)}) billable, ${finalNonBillable}m (${minutesToHHMM(finalNonBillable)}) non-billable`,
+        `Billable split: ${finalBillable}m (${minutesToHHMM(finalBillable)}) billable, ${finalNonBillable}m (${minutesToHHMM(finalNonBillable)}) non-billable`,
       );
     } else if (billable) {
       finalBillable = minutesToAdd;
@@ -452,13 +452,13 @@ export const createEntry = async (req, res) => {
     }
 
     // ===================================================
-    // ✅ 6. IF EXISTING ENTRY: UPDATE IT (MERGE)
+    // 6. IF EXISTING ENTRY: UPDATE IT (MERGE)
     // ===================================================
     if (existingEntryCheck.rows.length > 0) {
       const existing = existingEntryCheck.rows[0];
-      console.log("🔄 Existing entry found, merging...");
+      console.log("Existing entry found, merging...");
 
-      // ✅ FIXED: All in minutes (integers)
+      // All in minutes (integers)
       const newTotalMinutes = Number(existing.total_hours) + minutesToAdd;
 
       // Merge descriptions
@@ -469,7 +469,7 @@ export const createEntry = async (req, res) => {
           : description;
       }
 
-      // ✅ Recalculate billable for merged entry
+      // Recalculate billable for merged entry
       let mergedBillable = 0;
       let mergedNonBillable = 0;
 
@@ -507,7 +507,7 @@ export const createEntry = async (req, res) => {
         }
 
         console.log(
-          `🔄 Merge billable split: ${mergedBillable}m (${minutesToHHMM(mergedBillable)}) billable, ${mergedNonBillable}m (${minutesToHHMM(mergedNonBillable)}) non-billable`,
+          `Merge billable split: ${mergedBillable}m (${minutesToHHMM(mergedBillable)}) billable, ${mergedNonBillable}m (${minutesToHHMM(mergedNonBillable)}) non-billable`,
         );
       } else if (billable) {
         mergedBillable = newTotalMinutes;
@@ -535,10 +535,10 @@ export const createEntry = async (req, res) => {
 
       const updatedEntry = updateResult.rows[0];
 
-      // ✅ Add formatted times for frontend
+      // Add formatted times for frontend
       const formattedEntry = formatEntryTimes(updatedEntry);
 
-      console.log("✅ Entry merged successfully:", updatedEntry.entry_id);
+      console.log("Entry merged successfully:", updatedEntry.entry_id);
 
       return res.status(200).json({
         message: "Entry updated - hours added to existing entry",
@@ -548,9 +548,9 @@ export const createEntry = async (req, res) => {
     }
 
     // ===================================================
-    // ✅ 7. CREATE NEW ENTRY
+    // 7. CREATE NEW ENTRY
     // ===================================================
-    console.log("➕ No existing entry found, creating new entry...");
+    console.log(" No existing entry found, creating new entry...");
 
     const weekCalc = await pool.query(
       `SELECT
@@ -562,7 +562,7 @@ export const createEntry = async (req, res) => {
     const { week_start, week_end } = weekCalc.rows[0];
     const draftStatusId = await getTimesheetStatusId("Draft");
 
-    // ✅ Dynamic INSERT based on assignment type
+    // Dynamic INSERT based on assignment type
     let insertQuery;
     let insertParams;
 
@@ -657,12 +657,12 @@ export const createEntry = async (req, res) => {
     const result = await pool.query(insertQuery, insertParams);
     const entry = result.rows[0];
 
-    // ✅ Add formatted times for frontend
+    // Add formatted times for frontend
     const formattedEntry = formatEntryTimes(entry);
     formattedEntry.status = "Draft";
 
     console.log(
-      `✅ New entry created successfully: ${entry.entry_id} (${assignmentType || "no_assignment"})`,
+      `New entry created successfully: ${entry.entry_id} (${assignmentType || "no_assignment"})`,
     );
 
     res.status(201).json({
@@ -671,7 +671,7 @@ export const createEntry = async (req, res) => {
       isMerge: false,
     });
   } catch (error) {
-    console.error("❌ Create entry error:", error);
+    console.error("Create entry error:", error);
     if (error.code === "23503") {
       return res.status(400).json({
         error: "Constraint Violation: Invalid Project or Ticket ID",
@@ -682,7 +682,7 @@ export const createEntry = async (req, res) => {
 };
 
 // ===============================
-// ✅ FIXED: UPDATE ENTRY - Recalculate billable hours correctly
+// UPDATE ENTRY - Recalculate billable hours correctly
 // ===============================
 export const updateEntry = async (req, res) => {
   try {
@@ -891,13 +891,13 @@ export const updateEntry = async (req, res) => {
       entry: formatEntryTimes(updated.rows[0]),
     });
   } catch (err) {
-    console.error("❌ Update Entry Error:", err);
+    console.error("Update Entry Error:", err);
     return res.status(500).json({ error: "Failed to update entry" });
   }
 };
 
 // ===============================
-// ✅ FIXED: SUBMIT WEEK - Recalculate rejected entries
+// SUBMIT WEEK - Recalculate rejected entries
 // ===============================
 export const submitWeek = async (req, res) => {
   const client = await pool.connect();
@@ -1271,8 +1271,8 @@ export const submitWeek = async (req, res) => {
 
     await client.query("COMMIT");
 
-    /*🔥*/ triggerTimesheetSubmitted({ employeeId, weekStart, weekEnd }).catch(
-      (err) => console.error("📧 [Submit email] silent error:", err.message),
+     triggerTimesheetSubmitted({ employeeId, weekStart, weekEnd }).catch(
+      (err) => console.error(" [Submit email] silent error:", err.message),
     );
 
     return res.json({
@@ -1283,7 +1283,7 @@ export const submitWeek = async (req, res) => {
     });
   } catch (error) {
     await client.query("ROLLBACK");
-    console.error("❌ Submit week error:", error);
+    console.error("Submit week error:", error);
 
     return res.status(500).json({
       error: "Failed to submit timesheet",
@@ -1294,7 +1294,7 @@ export const submitWeek = async (req, res) => {
 };
 
 // ===============================
-// ✅ DELETE ENTRY
+// DELETE ENTRY
 // ===============================
 export const deleteEntry = async (req, res) => {
   try {
@@ -1331,7 +1331,7 @@ export const deleteEntry = async (req, res) => {
     const allowedStatusNames = ["Draft", "Manager_Rejected", "Admin_Rejected"];
     const allowedStatusIds = await getTimesheetStatusIds(allowedStatusNames);
 
-    // ✅ Only Draft/Rejected entries can be deleted (NOT approved or locked)
+    // Only Draft/Rejected entries can be deleted (NOT approved or locked)
     if (!allowedStatusIds.includes(entry.status)) {
       return res.status(400).json({
         error:
@@ -1352,10 +1352,10 @@ export const deleteEntry = async (req, res) => {
       });
     }
 
-    console.log(`✅ Entry deleted: ${id}`);
+    console.log(`Entry deleted: ${id}`);
     res.json({ message: "Entry deleted successfully" });
   } catch (error) {
-    console.error("❌ Delete error:", error);
+    console.error("Delete error:", error);
     res.status(500).json({ error: "Failed to delete entry" });
   }
 };
@@ -1447,7 +1447,7 @@ export const getEntriesByDateRange = async (req, res) => {
 
     res.json({ entries: result.rows });
   } catch (error) {
-    console.error("❌ Get entries error:", error);
+    console.error("Get entries error:", error);
     res.status(500).json({ error: "Failed to fetch entries" });
   }
 };
@@ -1712,7 +1712,7 @@ export const getTimesheetHistory = async (req, res) => {
   }
 };
 // ===============================
-// ✅ RECALCULATE ASSIGNMENT ENTRIES
+// RECALCULATE ASSIGNMENT ENTRIES
 // ===============================
 export const recalculateAssignmentEntries = async (req, res) => {
   try {
@@ -1739,7 +1739,7 @@ export const recalculateAssignmentEntries = async (req, res) => {
     }
 
     console.log(
-      `🔄 Manual recalculation requested by ${userRole} for ${assignmentType} assignment: ${assignmentId}`,
+      `Manual recalculation requested by ${userRole} for ${assignmentType} assignment: ${assignmentId}`,
     );
 
     // Get summary before recalculation
@@ -1778,13 +1778,13 @@ export const recalculateAssignmentEntries = async (req, res) => {
       after: afterSummary,
     });
   } catch (error) {
-    console.error("❌ Recalculation error:", error);
+    console.error("Recalculation error:", error);
     res.status(500).json({ error: "Failed to recalculate entries" });
   }
 };
 
 // ===============================
-// ✅ RECALCULATE ALL ENTRIES FOR A TICKET
+// RECALCULATE ALL ENTRIES FOR A TICKET
 // ===============================
 export const recalculateTicketEntries = async (req, res) => {
   try {
@@ -1803,7 +1803,7 @@ export const recalculateTicketEntries = async (req, res) => {
     }
 
     console.log(
-      `🔄 Manual recalculation requested by ${userRole} for ticket: ${ticketId}`,
+      `Manual recalculation requested by ${userRole} for ticket: ${ticketId}`,
     );
 
     const summary = await recalculateTicketHelper(ticketId);
@@ -1820,13 +1820,13 @@ export const recalculateTicketEntries = async (req, res) => {
       ...summary,
     });
   } catch (error) {
-    console.error("❌ Recalculation error:", error);
+    console.error("Recalculation error:", error);
     res.status(500).json({ error: "Failed to recalculate entries" });
   }
 };
 
 // ===============================
-// ✅ GET AFFECTED ENTRIES PREVIEW
+// GET AFFECTED ENTRIES PREVIEW
 // ===============================
 export const getAffectedEntriesPreview = async (req, res) => {
   try {
@@ -1857,7 +1857,7 @@ export const getAffectedEntriesPreview = async (req, res) => {
       willBeRecalculated: summary.totalEntries > 0,
     });
   } catch (error) {
-    console.error("❌ Get affected entries error:", error);
+    console.error("Get affected entries error:", error);
     res.status(500).json({ error: "Failed to get affected entries" });
   }
 };

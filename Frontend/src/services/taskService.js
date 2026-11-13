@@ -20,7 +20,7 @@ class TaskService {
   }
 
   /**
-   * ✅ NEW: Get tasks filtered by department AND project
+   * NEW: Get tasks filtered by department AND project
    * Supports project-type based filtering + default "AIS Internal Billing" project
    */
   async getTasksByDepartmentAndProject(departmentId, projectId) {
@@ -109,7 +109,7 @@ class TaskService {
   }
 
   /**
-   * ✅ NEW: Reactivate an inactive task
+   * NEW: Reactivate an inactive task
    * This will set is_active = TRUE
    */
   async reactivateTask(id) {

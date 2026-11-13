@@ -41,7 +41,7 @@ class ClientService {
   }
 
   /**
-   * ✅ NEW: Reactivate an inactive client
+   * NEW: Reactivate an inactive client
    * This will set is_active = TRUE
    */
   async reactivateClient(id) {

@@ -643,7 +643,7 @@ export const reactivateProject = async (req, res) => {
       [id],
     );
 
-    console.log(`✅ Project reactivated: ${project.project_name} (${id})`);
+    console.log(`Project reactivated: ${project.project_name} (${id})`);
 
     res.json({
       message: "Project reactivated successfully",

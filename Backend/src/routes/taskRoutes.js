@@ -11,14 +11,14 @@ const router = express.Router();
 // Get distinct departments for dropdown
 router.get("/departments", authenticateToken, taskController.getDepartments);
 
-// ✅ NEW: Get tasks filtered by department AND project (for timesheet with project-based filtering)
+// Get tasks filtered by department AND project (for timesheet with project-based filtering)
 router.get(
   "/by-department-and-project",
   authenticateToken,
   taskController.getTasksByDepartmentAndProject,
 );
 
-// ✅ Route alias for backwards compatibility
+// Route alias for backwards compatibility
 router.get(
   "/by-departmentId",
   authenticateToken,
@@ -36,7 +36,7 @@ router.get(
 // SPECIFIC ROUTES (before /:id)
 // =================================================
 
-// ✅ NEW: Reactivate task (ADMIN & MANAGER)
+// Reactivate task (ADMIN & MANAGER)
 // Must be before /:id routes to avoid conflict
 router.patch(
   "/:id/reactivate",

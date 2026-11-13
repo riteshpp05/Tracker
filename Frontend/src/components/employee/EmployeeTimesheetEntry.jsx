@@ -551,14 +551,6 @@ export function EmployeeTimesheetEntry() {
     }
   };
 
-  const getDayEmoji = (project) => {
-    const p = (project || "").toLowerCase();
-    if (p.includes("bench")) return "🪑";
-    if (p.includes("learn")) return "📘";
-    if (p.includes("internal")) return "⚙️";
-    return "💼";
-  };
-
   return (
     <div className="p-6 space-y-6 max-w-6xl mx-auto">
       {/* Header: Title + Weekly/Daily Toggle */}
@@ -691,8 +683,8 @@ export function EmployeeTimesheetEntry() {
                         className="px-2 py-1 rounded-lg bg-indigo-50/70 border border-indigo-100/80 text-[11px] font-medium text-[#172033] flex items-center justify-between gap-1 truncate"
                         title={`${e.project_name || "Project"} - ${e.ticket_name || e.description || ""}`}
                       >
-                        <span className="truncate flex items-center gap-1">
-                          <span>{getDayEmoji(e.project_name)}</span>
+                        <span className="truncate flex items-center gap-1.5">
+                          <Briefcase className="w-3 h-3 text-[#6558D9] shrink-0" />
                           <span className="truncate">{e.project_name || "Work"}</span>
                         </span>
                         <span className="text-[10px] text-[#6558D9] font-bold shrink-0">
@@ -853,7 +845,7 @@ export function EmployeeTimesheetEntry() {
                   <tr key={e.id || e.entry_id || `entry-${idx}`} className="hover:bg-[#F7F8FA] transition-colors">
                     <td className="py-3 px-3 font-semibold text-[#172033]">
                       <div className="flex items-center gap-2">
-                        <span>{getDayEmoji(e.project_name)}</span>
+                        <Briefcase className="w-3.5 h-3.5 text-[#6558D9] shrink-0" />
                         <span>{e.project_name || "General"}</span>
                       </div>
                     </td>

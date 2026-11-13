@@ -653,7 +653,7 @@ export const deleteEmployee = async (req, res) => {
 
 // ====================================
 // PATCH /api/employees/:id/reactivate
-// ✅ NEW: Reactivate an inactive employee
+// Reactivate an inactive employee
 // Accepts id or employee_code
 // ====================================
 export const reactivateEmployee = async (req, res) => {
@@ -720,7 +720,7 @@ export const reactivateEmployee = async (req, res) => {
     const result = await pool.query(updateQuery, [id]);
 
     console.log(
-      `✅ Employee reactivated: ${employee.first_name} ${employee.last_name} (${id})`,
+      `Employee reactivated: ${employee.first_name} ${employee.last_name} (${id})`,
     );
 
     res.json({

@@ -38,7 +38,7 @@ import {
   Search,
   Eye,
   EyeOff,
-  ArchiveRestore, // ✅ Add this
+  ArchiveRestore, // Add this
 } from "lucide-react";
 import employeeService from "../../services/employeeService";
 
@@ -50,7 +50,7 @@ const initialFormState = {
   role: "EMPLOYEE",
   department: "",
   designation: "",
-  employeeCode: "", // ✅ NEW FIELD
+  employeeCode: "", // NEW FIELD
   doj: new Date().toISOString().split("T")[0],
   separationDate: "",
   moduleManagerId: "",
@@ -330,7 +330,7 @@ export function UserManagement() {
       email: employee.email,
       password: "",
       role: roleName || "EMPLOYEE",
-      department: employee.department_name || employee.department || "", // ✅ Use department_name
+      department: employee.department_name || employee.department || "", // Use department_name
       designation: employee.designation || "",
       employeeCode: employee.employee_code || "",
       doj: employee.doj ? employee.doj.split("T")[0] : "",
@@ -837,7 +837,7 @@ export function UserManagement() {
                     setShowManagerList(true);
                   }}
                   onFocus={() => setShowManagerList(true)}
-                  onClick={() => setShowManagerList(true)} // ✅ ensures open on click
+                  onClick={() => setShowManagerList(true)} // ensures open on click
                   disabled={submitting}
                   autoComplete="off"
                 />

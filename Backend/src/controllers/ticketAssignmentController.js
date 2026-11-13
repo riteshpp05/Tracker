@@ -46,16 +46,16 @@ export const getAssigneesForProject = async (req, res) => {
 
     const result = await pool.query(query);
 
-    // ✅ Explicitly map the response to ensure role is a string
+    // Explicitly map the response to ensure role is a string
     const employees = result.rows.map((emp) => ({
       employee_id: emp.employee_id,
       first_name: emp.first_name,
       last_name: emp.last_name,
       email: emp.email,
       designation: emp.designation,
-      role: emp.role_name, // ✅ Use role_name (string)
+      role: emp.role_name, // Use role_name (string)
       roleId: emp.role_id, // Keep numeric ID if needed
-      department: emp.department_name, // ✅ Use department_name (string)
+      department: emp.department_name, // Use department_name (string)
       departmentId: emp.department_id, // Keep numeric ID if needed
     }));
 
@@ -67,7 +67,7 @@ export const getAssigneesForProject = async (req, res) => {
 };
 
 //------------------------------------------------------------------
-// ✅ FIXED: Get Assignees for Admin (Project-Aware)
+// Get Assignees for Admin (Project-Aware)
 // Returns:
 // - All active employees
 // - Only managers assigned to the specified project
@@ -81,7 +81,7 @@ export const getAllAssigneesForAdmin = async (req, res) => {
   try {
     const { projectId } = req.query;
 
-    // ✅ Still require projectId for consistency, but don't use it to filter users
+    // Still require projectId for consistency, but don't use it to filter users
     if (!projectId) {
       return res.status(400).json({
         error: "projectId is required",
@@ -89,7 +89,7 @@ export const getAllAssigneesForAdmin = async (req, res) => {
       });
     }
 
-    // ✅ UPDATED: Fetch ALL active employees and managers
+    // Fetch ALL active employees and managers
     const query = `
       SELECT * FROM (
         SELECT DISTINCT
@@ -136,7 +136,7 @@ export const getAllAssigneesForAdmin = async (req, res) => {
 //------------------------------------------------------------------
 // Get Assignments for a specific Ticket
 // Used to populate the "Current Assignments" list in UI
-// ✅ NOTE: This only returns EMPLOYEE assignments from ticket_assignments
+// NOTE: This only returns EMPLOYEE assignments from ticket_assignments
 // For MANAGER assignments, use getManagerAssignmentsForTicket
 //------------------------------------------------------------------
 export const getAssignmentsByTicket = async (req, res) => {
@@ -160,7 +160,7 @@ export const getAssignmentsByTicket = async (req, res) => {
         ta.assign_start_date,
         ta.assign_end_date,
         ta.is_active,
-        -- ✅ Add used hours calculation
+        -- Add used hours calculation
         COALESCE((
           SELECT SUM(dte.total_hours)
           FROM daily_timesheet_entries dte
@@ -192,7 +192,7 @@ export const getAssignmentsByTicket = async (req, res) => {
       return res.status(404).json({ error: "Ticket not found" });
     }
 
-    // ✅ Explicitly map assignments
+    // Explicitly map assignments
     const assignments = result.rows.map((assign) => ({
       assignment_id: assign.assignment_id,
       ticket_id: assign.ticket_id,
@@ -201,9 +201,9 @@ export const getAssignmentsByTicket = async (req, res) => {
       last_name: assign.last_name,
       email: assign.email,
       designation: assign.designation,
-      role: assign.role_name, // ✅ Use role_name
-      department: assign.department_name, // ✅ Use department_name
-      // ✅ Keep minutes as the source of truth
+      role: assign.role_name, // Use role_name
+      department: assign.department_name, // Use department_name
+      // Keep minutes as the source of truth
       assigned_hours: parseFloat(assign.assigned_hours), // minutes from DB
       assigned_hours_hhmm: minutesToHHMM(assign.assigned_hours), // formatted for UI
       assigned_hours_readable: minutesToReadable(assign.assigned_hours), // readable format
@@ -225,7 +225,7 @@ export const getAssignmentsByTicket = async (req, res) => {
 };
 
 //------------------------------------------------------------------
-// ✅ Get Manager Assignments for a Ticket
+// Get Manager Assignments for a Ticket
 // Returns managers assigned to this ticket via ticket_manager_scope
 // Used by frontend to show BOTH employee and manager assignments
 //------------------------------------------------------------------
@@ -248,7 +248,7 @@ export const getManagerAssignmentsForTicket = async (req, res) => {
         tms.assign_start_date,
         tms.assign_end_date,
         tms.is_active,
-        -- ✅ Add used hours calculation
+        -- Add used hours calculation
         COALESCE((
           SELECT SUM(dte.total_hours)
           FROM daily_timesheet_entries dte
@@ -264,7 +264,7 @@ export const getManagerAssignmentsForTicket = async (req, res) => {
 
     const result = await pool.query(query, [ticketId]);
 
-    // ✅ Format the response
+    // Format the response
     const managers = result.rows.map((mgr) => ({
       ...mgr,
       billable_hours: parseFloat(mgr.billable_hours), // minutes from DB
@@ -292,7 +292,7 @@ export const getManagerAssignmentsForTicket = async (req, res) => {
 // Rule:
 // - Assign to EMPLOYEE → ticket_assignments
 // - Assign to MANAGER → ticket_manager_scope (admin or self-assign)
-// ✅ UPDATED: Always INSERT new records, never UPDATE (maintains history)
+// Always INSERT new records, never UPDATE (maintains history)
 //------------------------------------------------------------------
 export const assignTicketToEmployee = async (req, res) => {
   const client = await pool.connect();
@@ -459,7 +459,7 @@ export const assignTicketToEmployee = async (req, res) => {
       );
 
       await client.query("COMMIT");
-/*🔥*/  await triggerManagerTicketAssigned({ ticketManagerScopeId: insertResult.rows[0].id });
+  await triggerManagerTicketAssigned({ ticketManagerScopeId: insertResult.rows[0].id });
 
       return res.json({
         message: "Ticket assigned to manager successfully",
@@ -513,7 +513,7 @@ export const assignTicketToEmployee = async (req, res) => {
     );
 
     await client.query("COMMIT");
-/*🔥*/    await triggerEmployeeTicketAssigned({ ticketAssignmentId: result.rows[0].ticket_assignments_id });
+    await triggerEmployeeTicketAssigned({ ticketAssignmentId: result.rows[0].ticket_assignments_id });
 
     res.json({
       message: "Ticket assigned successfully",
@@ -527,7 +527,7 @@ export const assignTicketToEmployee = async (req, res) => {
     });
   } catch (error) {
     await client.query("ROLLBACK");
-    console.error("❌ Ticket assignment error:", error);
+    console.error("Ticket assignment error:", error);
 
     const status =
       error.message.includes("Cannot assign") ||
@@ -545,23 +545,23 @@ export const assignTicketToEmployee = async (req, res) => {
 };
 
 //------------------------------------------------------------------
-// ✅ Update Employee Assignment Hours
+// Update Employee Assignment Hours
 // Used to modify billable hours on an existing active assignment
 // Does NOT create new history record - updates the same record
-// ✅ AUTO-RECALCULATES Draft/Submitted timesheet entries when hours change
+// AUTO-RECALCULATES Draft/Submitted timesheet entries when hours change
 //------------------------------------------------------------------
 export const updateTicketAssignment = async (req, res) => {
   try {
     const { assignmentId } = req.params;
     const { billableHours, assignEndDate } = req.body;
 
-    console.log("📝 Update Assignment Request:", {
+    console.log(" Update Assignment Request:", {
       assignmentId,
       billableHours,
       assignEndDate,
     });
 
-    // ✅ Convert UI input → minutes
+    // Convert UI input → minutes
     const newBillableMinutes = toMinutes(billableHours);
     if (newBillableMinutes === null || newBillableMinutes <= 0) {
       return res.status(400).json({
@@ -674,7 +674,7 @@ export const updateTicketAssignment = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error("❌ Update assignment error:", error);
+    console.error("Update assignment error:", error);
     res.status(500).json({
       error: "Failed to update assignment",
       details: error.message,
@@ -684,7 +684,7 @@ export const updateTicketAssignment = async (req, res) => {
 
 //------------------------------------------------------------------
 // Remove/Unassign Employee from Ticket (Soft Delete)
-// ✅ This handles EMPLOYEE assignments from ticket_assignments
+// This handles EMPLOYEE assignments from ticket_assignments
 //------------------------------------------------------------------
 export const unassignEmployee = async (req, res) => {
   try {
@@ -715,7 +715,7 @@ export const unassignEmployee = async (req, res) => {
 };
 
 //------------------------------------------------------------------
-// ✅ Remove/Unassign Manager from Ticket Scope (Soft Delete)
+// Remove/Unassign Manager from Ticket Scope (Soft Delete)
 // This handles MANAGER assignments from ticket_manager_scope
 //------------------------------------------------------------------
 export const removeManagerScope = async (req, res) => {
@@ -756,7 +756,7 @@ export const updateManagerScopeHours = async (req, res) => {
     const { scopeId } = req.params;
     const { billableHours } = req.body;
 
-    // ✅ Convert user input (HH:MM / decimal hours) → minutes
+    // Convert user input (HH:MM / decimal hours) → minutes
     const newBillableMinutes = toMinutes(billableHours);
     if (!newBillableMinutes || newBillableMinutes <= 0) {
       return res.status(400).json({

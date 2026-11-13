@@ -14,8 +14,8 @@ import {
   removeTicketAssignment,
   getManagerAssignmentsForTicket,
   removeManagerScope,
-  updateManagerScope, // ✅ NEW IMPORT
-  updateEmployeeAssignmentByManager, // ✅ NEW: Manager updating employee assignment
+  updateManagerScope, // NEW IMPORT
+  updateEmployeeAssignmentByManager, // Manager updating employee assignment
 } from "../controllers/managerTicketAssignmentController.js";
 
 const router = express.Router();
@@ -30,7 +30,7 @@ router.use(authenticateToken);
 // ============================================
 
 /**
- * ✅ GET /ticket/:ticketId/managers
+ * GET /ticket/:ticketId/managers
  * Get manager assignments for a specific ticket from ticket_manager_scope
  *
  * Returns:
@@ -48,7 +48,7 @@ router.get(
 );
 
 /**
- * ✅ NEW: PATCH /scope/:scopeId
+ * NEW: PATCH /scope/:scopeId
  * Update billable hours on an existing active manager scope assignment
  *
  * Used when:
@@ -78,7 +78,7 @@ router.patch(
 );
 
 /**
- * ✅ DELETE /scope/:scopeId
+ * DELETE /scope/:scopeId
  * Remove manager from ticket_manager_scope (soft delete)
  *
  * Used by Manager to unassign themselves or Admin to unassign any manager

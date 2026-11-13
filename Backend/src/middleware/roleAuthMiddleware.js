@@ -277,10 +277,10 @@ export const validateTimesheetOwnership = async (req, res, next) => {
     const userId = req.user.id;
     const userRole = req.user.role;
 
-    // ✅ FIX: Check for 'id' parameter (used in routes) as well as 'entryId'
+    // FIX: Check for 'id' parameter (used in routes) as well as 'entryId'
     const entryId = req.params.id || req.params.entryId || req.body.entryId;
 
-    console.log("🔐 validateTimesheetOwnership:", {
+    console.log("validateTimesheetOwnership:", {
       userId,
       userRole,
       entryId,
@@ -289,7 +289,7 @@ export const validateTimesheetOwnership = async (req, res, next) => {
     });
 
     if (!entryId) {
-      console.log("❌ Entry ID not found in params or body");
+      console.log("Entry ID not found in params or body");
       return res.status(400).json({
         error: "Entry ID required",
         message: "Entry ID must be provided in request",
@@ -298,7 +298,7 @@ export const validateTimesheetOwnership = async (req, res, next) => {
 
     // Admin can modify any entry (for corrections)
     if (userRole === "ADMIN") {
-      console.log("✅ Admin bypass - ownership validation skipped");
+      console.log("Admin bypass - ownership validation skipped");
       return next();
     }
 
@@ -311,7 +311,7 @@ export const validateTimesheetOwnership = async (req, res, next) => {
     );
 
     if (result.rows.length === 0) {
-      console.log("❌ Entry not found:", entryId);
+      console.log("Entry not found:", entryId);
       return res.status(404).json({
         error: "Entry not found",
         message: "Timesheet entry does not exist",
@@ -322,7 +322,7 @@ export const validateTimesheetOwnership = async (req, res, next) => {
 
     // Check ownership
     if (entry.employee_id !== userId) {
-      console.log("❌ Ownership mismatch:", {
+      console.log("Ownership mismatch:", {
         entryOwner: entry.employee_id,
         requestingUser: userId,
       });
@@ -333,7 +333,7 @@ export const validateTimesheetOwnership = async (req, res, next) => {
     }
 
     // Check if entry is in editable state
-    // ✅ IMPORTANT: Allow editing of Manager_Rejected entries
+    // IMPORTANT: Allow editing of Manager_Rejected entries
     const nonEditableStatuses = [
       "Submitted",
       "Pending_Admin",
@@ -343,7 +343,7 @@ export const validateTimesheetOwnership = async (req, res, next) => {
     ];
 
     if (nonEditableStatuses.includes(entry.status)) {
-      console.log("❌ Entry not editable:", entry.status);
+      console.log("Entry not editable:", entry.status);
       return res.status(403).json({
         error: "Cannot modify entry",
         message: `Entries with status '${entry.status}' cannot be modified`,
@@ -351,10 +351,10 @@ export const validateTimesheetOwnership = async (req, res, next) => {
       });
     }
 
-    console.log("✅ Ownership validation passed");
+    console.log("Ownership validation passed");
     next();
   } catch (error) {
-    console.error("❌ Timesheet ownership validation error:", error);
+    console.error("Timesheet ownership validation error:", error);
     return res.status(500).json({
       error: "Authorization check failed",
       details: error.message,
@@ -363,7 +363,7 @@ export const validateTimesheetOwnership = async (req, res, next) => {
 };
 
 /**
- * ✅ UPDATED: Timesheet Approval Authorization (Week-based)
+ * UPDATED: Timesheet Approval Authorization (Week-based)
  * Ensures only authorized managers can approve entries from their team
  * Admins can approve any entries
  *
@@ -377,7 +377,7 @@ export const validateApprovalAuthority = async (req, res, next) => {
     const { id: userId, role: userRole } = req.user;
     let { employeeId, weekStart, weekEnd, action } = req.body;
 
-    // ✅ Normalize dates to YYYY-MM-DD format
+    // Normalize dates to YYYY-MM-DD format
     weekStart = extractDateString(weekStart);
     weekEnd = extractDateString(weekEnd);
 
@@ -385,7 +385,7 @@ export const validateApprovalAuthority = async (req, res, next) => {
     req.body.weekStart = weekStart;
     req.body.weekEnd = weekEnd;
 
-    console.log("🔐 validateApprovalAuthority:", {
+    console.log("validateApprovalAuthority:", {
       userId,
       userRole,
       employeeId,
@@ -394,9 +394,9 @@ export const validateApprovalAuthority = async (req, res, next) => {
       action,
     });
 
-    // ✅ Validate required fields
+    // Validate required fields
     if (!employeeId || !weekStart || !weekEnd || !action) {
-      console.log("❌ Missing required fields");
+      console.log("Missing required fields");
       return res.status(400).json({
         error: "Missing required fields",
         required: ["employeeId", "weekStart", "weekEnd", "action"],
@@ -404,7 +404,7 @@ export const validateApprovalAuthority = async (req, res, next) => {
       });
     }
 
-    // ✅ Validate action
+    // Validate action
     if (!["approve", "reject"].includes(action)) {
       return res.status(400).json({
         error: "Invalid action",
@@ -412,7 +412,7 @@ export const validateApprovalAuthority = async (req, res, next) => {
       });
     }
 
-    // ✅ Prevent self-approval
+    // Prevent self-approval
     if (userId === employeeId) {
       return res.status(403).json({
         error: "Access denied",
@@ -420,13 +420,13 @@ export const validateApprovalAuthority = async (req, res, next) => {
       });
     }
 
-    // ✅ Admin can approve any entry
+    // Admin can approve any entry
     if (userRole === "ADMIN") {
-      console.log("✅ Admin authorization granted");
+      console.log("Admin authorization granted");
       return next();
     }
 
-    // ✅ Manager can only approve entries from their assigned employees
+    // Manager can only approve entries from their assigned employees
     if (userRole === "MANAGER") {
       const checkQuery = `
         SELECT COUNT(*) as count
@@ -447,7 +447,7 @@ export const validateApprovalAuthority = async (req, res, next) => {
       const entryCount = parseInt(result.rows[0].count);
 
       if (entryCount === 0) {
-        console.log("❌ Manager not authorized:", {
+        console.log("Manager not authorized:", {
           employeeId,
           weekStart,
           weekEnd,
@@ -461,18 +461,18 @@ export const validateApprovalAuthority = async (req, res, next) => {
       }
 
       console.log(
-        `✅ Manager authorization granted (${entryCount} entries found)`
+        `Manager authorization granted (${entryCount} entries found)`
       );
       return next();
     }
 
-    // ❌ Other roles cannot approve
+    // Other roles cannot approve
     return res.status(403).json({
       error: "Access denied",
       message: "You do not have approval authority",
     });
   } catch (error) {
-    console.error("❌ validateApprovalAuthority error:", error);
+    console.error("validateApprovalAuthority error:", error);
     return res.status(500).json({
       error: "Authorization validation failed",
       details: error.message,
@@ -512,7 +512,7 @@ export const validateAssignmentAuthority = async (req, res, next) => {
       });
     }
 
-    // ✅ ADMIN: Has broad assignment authority
+    // ADMIN: Has broad assignment authority
     // Controller will validate:
     // - If target is MANAGER → must be in project_manager_assignment
     // - If target is EMPLOYEE → no project restriction (any active employee)
@@ -520,7 +520,7 @@ export const validateAssignmentAuthority = async (req, res, next) => {
       return next();
     }
 
-    // ✅ MANAGER: Can only assign tickets from their assigned projects
+    // MANAGER: Can only assign tickets from their assigned projects
     if (assignerRole === "MANAGER") {
       const result = await pool.query(
         `SELECT 1
@@ -539,7 +539,7 @@ export const validateAssignmentAuthority = async (req, res, next) => {
       return next();
     }
 
-    // ❌ EMPLOYEES cannot assign tickets
+    // EMPLOYEES cannot assign tickets
     return res.status(403).json({
       error: "Access denied",
       message: "You do not have assignment authority",

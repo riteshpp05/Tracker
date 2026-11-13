@@ -26,7 +26,7 @@ export const recalculateAssignmentEntries = async (
 
     const newBudget = parseFloat(budgetResult.rows[0].billable_hours || 0);
     console.log(
-      `📊 Recalculating with new budget: ${newBudget}h for ${assignmentType} assignment ${assignmentId}`
+      `Recalculating with new budget: ${newBudget}h for ${assignmentType} assignment ${assignmentId}`
     );
 
     // 2. Get all Draft/Submitted entries for this assignment (in chronological order)
@@ -61,7 +61,7 @@ export const recalculateAssignmentEntries = async (
       return 0;
     }
 
-    console.log(`🔄 Found ${entries.length} entries to recalculate`);
+    console.log(`Found ${entries.length} entries to recalculate`);
 
     // 3. Recalculate billable/non-billable for each entry
     let runningTotal = 0;
@@ -107,10 +107,10 @@ export const recalculateAssignmentEntries = async (
       updatedCount++;
     }
 
-    console.log(`✅ Successfully recalculated ${updatedCount} entries`);
+    console.log(`Successfully recalculated ${updatedCount} entries`);
     return updatedCount;
   } catch (error) {
-    console.error("❌ Recalculation error:", error);
+    console.error("Recalculation error:", error);
     throw error;
   }
 };
@@ -122,7 +122,7 @@ export const recalculateAssignmentEntries = async (
  */
 export const recalculateTicketEntries = async (ticketId) => {
   try {
-    console.log(`🔄 Recalculating all entries for ticket: ${ticketId}`);
+    console.log(`Recalculating all entries for ticket: ${ticketId}`);
 
     const summary = {
       totalEntriesUpdated: 0,
@@ -178,14 +178,14 @@ export const recalculateTicketEntries = async (ticketId) => {
     }
 
     console.log(
-      `✅ Recalculated ${summary.totalEntriesUpdated} entries across ${
+      `Recalculated ${summary.totalEntriesUpdated} entries across ${
         summary.employeeAssignments + summary.managerAssignments
       } assignments`
     );
 
     return summary;
   } catch (error) {
-    console.error("❌ Ticket recalculation error:", error);
+    console.error("Ticket recalculation error:", error);
     throw error;
   }
 };
@@ -236,7 +236,7 @@ export const getAffectedEntriesSummary = async (
       currentNonBillable: parseFloat(result.rows[0].current_non_billable || 0),
     };
   } catch (error) {
-    console.error("❌ Get affected entries error:", error);
+    console.error("Get affected entries error:", error);
     throw error;
   }
 };

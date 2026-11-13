@@ -132,7 +132,7 @@ class EnterpriseController {
         return res.json({ success: true, data: result.rows });
       }
     } catch (err) {
-      console.warn("⚠️ Error in getDocuments, using fallback:", err.message);
+      console.warn("Error in getDocuments, using fallback:", err.message);
     }
 
     return res.json({
@@ -197,7 +197,7 @@ class EnterpriseController {
         return res.json({ success: true, data: result.rows });
       }
     } catch (err) {
-      console.warn("⚠️ DB query failed for geofences, using demo fallback:", err.message);
+      console.warn("DB query failed for geofences, using demo fallback:", err.message);
     }
 
     // High-fidelity fallback for demo

@@ -53,7 +53,7 @@ import api from "../../services/api";
 import { format } from "date-fns";
 import { Switch } from "../ui/switch";
 import { cn } from "@/lib/utils";
-// ✅ NEW imports:
+// NEW imports:
 import { minutesToHHMM, hhmmToMinutes } from "../../utils/timeUtils";
 
 export function TicketAssignmentPage() {
@@ -94,7 +94,7 @@ export function TicketAssignmentPage() {
 
   const getEmployeeLabel = () => (isAdmin ? "Assignee" : "Employee");
 
-  // ✅ ADDED: Status badge color mapping
+  // ADDED: Status badge color mapping
   const getStatusBadgeColor = (statusName) => {
     const colorMap = {
       Planned: "bg-blue-500 hover:bg-blue-600 text-white rounded-full",
@@ -574,7 +574,7 @@ export function TicketAssignmentPage() {
                           </div>
                         </TableCell>
                         <TableCell>
-                          {/* ✅ UPDATED: Use colored badge */}
+                          {/* UPDATED: Use colored badge */}
                           <Badge className={getStatusBadgeColor(ticket.status)}>
                             {ticket.status}
                           </Badge>

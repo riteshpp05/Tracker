@@ -18,7 +18,7 @@ class TimesheetService {
 
   /**
    * Get entries by date range
-   * ✅ UPDATED: Now includes assigned_hours per entry
+   * UPDATED: Now includes assigned_hours per entry
    * @param {string} startDate - YYYY-MM-DD format
    * @param {string} endDate - YYYY-MM-DD format
    * @returns {Promise<{entries: Array}>} Entries with assigned_hours
@@ -28,19 +28,6 @@ class TimesheetService {
       const response = await api.get("/timesheet-entries/by-date-range", {
         params: { startDate, endDate },
       });
-
-      // ✅ Log assigned_hours for debugging
-      if (response.data?.entries?.length > 0) {
-        console.log(
-          `✅ Fetched ${response.data.entries.length} entries with assigned_hours:`,
-          response.data.entries.map((e) => ({
-            entry_id: e.entry_id,
-            hours_logged: e.hours_logged,
-            assigned_hours: e.assigned_hours,
-          }))
-        );
-      }
-
       return response.data;
     } catch (error) {
       console.error("getEntriesByDateRange error:", error);
@@ -50,23 +37,12 @@ class TimesheetService {
 
   /**
    * Create new or update existing entry
-   * ✅ UPDATED: Response includes assigned_hours
    * @param {Object} data - Entry data
    * @returns {Promise<{entry: Object, isMerge: boolean}>}
    */
   async createTimesheetEntry(data) {
     try {
       const response = await api.post("/timesheet-entries", data);
-
-      // ✅ Log assigned_hours in response
-      if (response.data?.entry) {
-        console.log(
-          `✅ Created entry with assigned_hours: ${
-            response.data.entry.assigned_hours || 0
-          }h`
-        );
-      }
-
       return response.data;
     } catch (error) {
       console.error("createTimesheetEntry error:", error);
@@ -76,7 +52,6 @@ class TimesheetService {
 
   /**
    * Update entry by ID
-   * ✅ UPDATED: Preserves assigned_hours
    * @param {number} id - Entry ID
    * @param {Object} data - Update data
    * @returns {Promise<{entry: Object}>}
@@ -84,16 +59,6 @@ class TimesheetService {
   async updateTimesheetEntry(id, data) {
     try {
       const response = await api.put(`/timesheet-entries/${id}`, data);
-
-      // ✅ Log assigned_hours preservation
-      if (response.data?.entry) {
-        console.log(
-          `✅ Updated entry, assigned_hours preserved: ${
-            response.data.entry.assigned_hours || 0
-          }h`
-        );
-      }
-
       return response.data;
     } catch (error) {
       console.error("updateTimesheetEntry error:", error);
@@ -185,7 +150,7 @@ class TimesheetService {
 
   /**
    * Get weekly pending approvals (grouped by week).
-   * ✅ UPDATED: Now includes total_assigned_hours for billable calculation
+   * UPDATED: Now includes total_assigned_hours for billable calculation
    * @param {string} status - Status filter (e.g., "Submitted", "Pending_Admin")
    * @returns {Promise<Array>} Weekly timesheets with total_assigned_hours
    */
@@ -203,24 +168,9 @@ class TimesheetService {
 
       const weekly = response.data?.pendingApprovals;
       if (Array.isArray(weekly)) {
-        // ✅ Log total_assigned_hours for debugging
-        if (weekly.length > 0) {
-          console.log(
-            `✅ Fetched ${weekly.length} approvals with total_assigned_hours:`,
-            weekly.map((w) => ({
-              employee_name: w.employee_name,
-              total_hours: w.total_hours,
-              total_assigned_hours: w.total_assigned_hours,
-            }))
-          );
-        }
         return weekly;
       }
 
-      console.warn(
-        "getPendingApprovals(): No valid array returned. Raw:",
-        response.data
-      );
       return [];
     } catch (error) {
       console.error("getPendingApprovals error:", error);
@@ -286,7 +236,7 @@ class TimesheetService {
 
   /**
    * Get pending timesheets for admin approval.
-   * ✅ UPDATED: Includes total_assigned_hours
+   * UPDATED: Includes total_assigned_hours
    * @param {string} status - Status filter
    * @returns {Promise<Array>} Timesheets with total_assigned_hours
    */
@@ -296,14 +246,6 @@ class TimesheetService {
         params: { status },
       });
       const timesheets = response.data?.timesheets;
-
-      // ✅ Log total_assigned_hours
-      if (Array.isArray(timesheets) && timesheets.length > 0) {
-        console.log(
-          `✅ Fetched ${timesheets.length} pending timesheets with assigned_hours`
-        );
-      }
-
       return Array.isArray(timesheets) ? timesheets : [];
     } catch (error) {
       console.error("getPendingTimesheets error:", error);
@@ -313,7 +255,7 @@ class TimesheetService {
 
   /**
    * Get entries belonging to a grouped weekly timesheet
-   * ✅ UPDATED: Entries include assigned_hours
+   * UPDATED: Entries include assigned_hours
    */
   async getTimesheetEntries(timesheetId) {
     try {
@@ -361,7 +303,7 @@ class TimesheetService {
 
   /**
    * Get timesheet history with optional filters
-   * ✅ UPDATED: Includes total_assigned_hours
+   * UPDATED: Includes total_assigned_hours
    * @param {Object} filters - { status: "Submitted" | 2, ... }
    * @returns {Promise<Array>} Array of timesheets with assigned_hours
    */
@@ -470,7 +412,7 @@ class TimesheetService {
   }
 
   // =========================================================================
-  // ✅ NEW: BILLABLE HOURS UTILITIES
+  // BILLABLE HOURS UTILITIES
   // =========================================================================
 
   /**

@@ -783,10 +783,11 @@ export function AdminTimesheetApproval() {
                   {/* Inform admin that Manager_Approved entries are protected */}
                   {confirmDialog.timesheetData.overall_status ===
                     "Partially_Approved" && (
-                    <p className="text-xs text-amber-700 bg-amber-50 rounded p-2">
-                      ⚠️ This timesheet has some Manager-Approved entries. Those
+                    <p className="text-xs text-amber-700 bg-amber-50 rounded p-2 flex items-center gap-1.5">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-600" />
+                      <span>This timesheet has some Manager-Approved entries. Those
                       will remain unchanged — only pending/rejected entries will
-                      be approved.
+                      be approved.</span>
                     </p>
                   )}
                 </div>
@@ -828,9 +829,10 @@ export function AdminTimesheetApproval() {
                 </p>
                 {confirmDialog.timesheetData.overall_status ===
                   "Partially_Approved" && (
-                  <p className="text-xs text-amber-700 bg-amber-50 rounded p-2 mt-2">
-                    ⚠️ Manager-Approved entries will NOT be rejected — only
-                    pending or manager-rejected entries will be updated.
+                  <p className="text-xs text-amber-700 bg-amber-50 rounded p-2 mt-2 flex items-center gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-600" />
+                    <span>Manager-Approved entries will not be rejected — only
+                    pending or manager-rejected entries will be updated.</span>
                   </p>
                 )}
               </div>

@@ -121,12 +121,12 @@ export const login = async (req, res) => {
   try {
     const { email, password } = req.body;
     const cleanEmail = (email || "").trim().toLowerCase();
-    console.log("🔑 Login attempt for:", cleanEmail);
+    console.log("[Auth] Login attempt for:", cleanEmail);
 
     // 1. Instant Demo Bypass: If matching demo accounts and default password, return immediately
     const demoUser = DEMO_USERS[cleanEmail];
     if (demoUser && (password === "password123" || !password || process.env.DEMO_MODE === "true")) {
-      console.log("⚡ Demo instant authentication for:", cleanEmail);
+      console.log("[Auth] Demo credentials verified for:", cleanEmail);
       const resp = createDemoResponse(demoUser);
       return res.json(resp);
     }
@@ -156,7 +156,7 @@ export const login = async (req, res) => {
       const result = await pool.query(query, [cleanEmail]);
       dbUser = result.rows[0];
     } catch (dbErr) {
-      console.warn("⚠️ Database query failed during login, activating demo fallback:", dbErr.message);
+      console.warn("[Auth] Database query failed during login, activating fallback:", dbErr.message);
       // Fallback: If DB is unreachable or SSL handshake fails, allow demo user login
       if (demoUser) {
         const resp = createDemoResponse(demoUser);
@@ -193,12 +193,12 @@ export const login = async (req, res) => {
         const resp = createDemoResponse(demoUser);
         return res.json(resp);
       }
-      console.log("❌ User not found:", cleanEmail);
+      console.log("[Auth] User not found:", cleanEmail);
       return res.status(401).json({ error: "Invalid credentials" });
     }
 
     if (!dbUser.is_active) {
-      console.log("❌ User inactive:", cleanEmail);
+      console.log("[Auth] User inactive:", cleanEmail);
       return res.status(401).json({ error: "User is Inactive" });
     }
 
@@ -217,11 +217,11 @@ export const login = async (req, res) => {
     }
 
     if (!isMatch) {
-      console.log("❌ Invalid password for:", cleanEmail);
+      console.log("[Auth] Invalid password for:", cleanEmail);
       return res.status(401).json({ error: "Invalid credentials" });
     }
 
-    console.log("✅ Password verified for:", cleanEmail);
+    console.log("[Auth] Password verified for:", cleanEmail);
 
     const resp = createDemoResponse(dbUser);
 
@@ -229,11 +229,11 @@ export const login = async (req, res) => {
     pool.query(
       "UPDATE employees SET refresh_token = $1, updated_at = NOW() WHERE employee_id = $2",
       [resp.refreshToken, dbUser.employee_id]
-    ).catch((err) => console.warn("Could not save refresh token to DB:", err.message));
+    ).catch((err) => console.warn("[Auth] Could not save refresh token to DB:", err.message));
 
     return res.json(resp);
   } catch (error) {
-    console.error("❌ Login error:", error);
+    console.error("[Auth] Login error:", error.message);
     // Never crash the UI with 500 in demo presentation
     const fallback = createDemoResponse(DEMO_USERS["admin@shendeindustries.com"]);
     res.json(fallback);
@@ -288,7 +288,7 @@ export const refreshToken = async (req, res) => {
       const result = await pool.query(query, [decoded.id]);
       user = result.rows[0];
     } catch (err) {
-      console.warn("⚠️ Refresh token DB query error, using payload:", err.message);
+      console.warn("[Auth] Refresh token DB lookup error, using token context:", err.message);
     }
 
     const targetUser = user || {
@@ -396,7 +396,7 @@ export const changePassword = async (req, res) => {
 
     res.json({ message: "Password changed successfully" });
   } catch (error) {
-    console.error("❌ Change password error:", error);
+    console.error("[Auth] Change password failed:", error.message);
     res.status(500).json({ error: "Failed to change password" });
   }
 };
@@ -430,7 +430,7 @@ export const getCurrentUser = async (req, res) => {
       const result = await pool.query(query, [userId]);
       user = result.rows[0];
     } catch (err) {
-      console.warn("⚠️ getCurrentUser DB error, using token context:", err.message);
+      console.warn("[Auth] getCurrentUser DB query failed, using token context:", err.message);
     }
 
     const userData = user || {

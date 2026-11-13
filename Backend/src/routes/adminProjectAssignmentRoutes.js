@@ -27,7 +27,7 @@ router.get(
   getAllActiveProjects
 );
 
-// ✅ Renamed Route: Get Tickets for a Project
+// Renamed Route: Get Tickets for a Project
 router.get(
   "/tickets/project/:projectId",
   authenticateToken,
@@ -42,7 +42,7 @@ router.post(
   assignProjectsToManagers
 );
 
-// ✅ Renamed Route: Assign Tickets to Manager
+// Renamed Route: Assign Tickets to Manager
 router.post(
   "/assign-tickets",
   authenticateToken,

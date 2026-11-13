@@ -35,7 +35,7 @@ export const hhmmToMinutes = (value) => {
     return hours * 60 + minutes;
   }
 
-  // ✅ NEW: Handle HH.MM format (with dot)
+  // Handle HH.MM format (with dot)
   if (str.includes(".")) {
     const [hStr, mStr] = str.split(".");
     const hours = Number(hStr);
@@ -52,7 +52,7 @@ export const hhmmToMinutes = (value) => {
     return hours * 60 + minutes;
   }
 
-  // ✅ REMOVED: Don't treat plain numbers as minutes
+  // REMOVED: Don't treat plain numbers as minutes
   // This prevents confusion
   return null;
 };

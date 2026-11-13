@@ -8,13 +8,13 @@ import {
   getManagers,
   getEmployeesByManager,
   getDepartments,
-  reactivateEmployee, // ✅ NEW: Import reactivate function
+  reactivateEmployee, // Import reactivate function
 } from "../controllers/employeeController.js";
 import {
   authenticateToken,
   authorizeRoles,
 } from "../middleware/authMiddleware.js";
-import protectSuperAdmin from "../middleware/protectSuperAdmin.js"; // ✅ NEW LINE
+import protectSuperAdmin from "../middleware/protectSuperAdmin.js"; // NEW LINE
 
 const router = express.Router();
 
@@ -25,7 +25,7 @@ router.use(authenticateToken);
 // SPECIFIC ROUTES FIRST (before /:id)
 // ========================================
 
-// ✅ Get all departments (for dropdowns)
+// Get all departments (for dropdowns)
 // Must be before /:id routes
 router.get(
   "/departments",
@@ -43,14 +43,14 @@ router.get(
   getEmployeesByManager
 );
 
-// ✅ NEW: Reactivate employee (ADMIN & HR)
+// Reactivate employee (ADMIN & HR)
 // Must be before /:id routes to avoid conflict
 router.patch("/:id/reactivate", authorizeRoles(["ADMIN", "HR"]), reactivateEmployee);
 
 router.patch(
   "/:id/deactivate",
   authorizeRoles(["ADMIN", "HR"]),
-  protectSuperAdmin, // ✅ Protection middleware
+  protectSuperAdmin, // Protection middleware
   deleteEmployee
 );
 
@@ -74,7 +74,7 @@ router.put("/:id", authorizeRoles(["ADMIN", "HR"]), updateEmployee);
 router.delete(
   "/:id",
   authorizeRoles(["ADMIN", "HR"]),
-  protectSuperAdmin, // ✅ ADD THIS LINE
+  protectSuperAdmin, // ADD THIS LINE
   deleteEmployee
 );
 

@@ -67,8 +67,6 @@ export default function MyTickets() {
       setError(null);
 
       const data = await timesheetService.getMyTickets();
-      console.log("✅ My Tickets Response:", data);
-
       setTickets(Array.isArray(data) ? data : data?.tickets || []);
     } catch (error) {
       console.error("Failed to load tickets:", error);
@@ -199,7 +197,7 @@ export default function MyTickets() {
                   </TableRow>
                 ) : (
                   filteredTickets.map((t) => {
-                    // ✅ FIXED: Values are already in minutes from backend
+                    // Values are already in minutes from backend
                     const budgetMinutes = Number(t.budget_minutes) || 0;
                     const usedMinutes = Number(t.used_minutes) || 0;
                     const isBudgetExceeded = usedMinutes > budgetMinutes;
@@ -253,14 +251,14 @@ export default function MyTickets() {
                           </div>
                         </TableCell>
 
-                        {/* ✅ FIXED: Assigned Hours (Display HH:MM) */}
+                        {/* FIXED: Assigned Hours (Display HH:MM) */}
                         <TableCell className="text-center">
                           <span className="text-sm font-medium">
                             {minutesToHHMM(budgetMinutes)}
                           </span>
                         </TableCell>
 
-                        {/* ✅ FIXED: Used Hours (Display HH:MM) */}
+                        {/* FIXED: Used Hours (Display HH:MM) */}
                         <TableCell className="text-center">
                           <span
                             className={`text-sm font-bold ${

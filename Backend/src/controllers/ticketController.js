@@ -167,7 +167,7 @@ export const getAllTickets = async (req, res) => {
     const result = await pool.query(query, params);
     res.json({ tickets: result.rows, count: result.rows.length });
   } catch (error) {
-    console.warn("❌ Get tickets error, using Shende demo fallback:", error.message);
+    console.warn("[Tickets] Failed to fetch tickets, using fallback dataset:", error.message);
     const demoTickets = [
       {
         ticket_id: "t0000000-0000-0000-0000-000000000001",
@@ -264,7 +264,7 @@ export const getTicketById = async (req, res) => {
 
     res.json({ ...result.rows[0], assigned_employees: employees.rows });
   } catch (error) {
-    console.error("❌ Get ticket error:", error);
+    console.error("Get ticket error:", error);
     res
       .status(500)
       .json({ error: "Failed to fetch ticket", details: error.message });
@@ -345,7 +345,7 @@ export const getManagerProjectTickets = async (req, res) => {
         totalTickets: result.rows.length,
       });
   } catch (error) {
-    console.error("❌ Get manager project tickets error:", error);
+    console.error("Get manager project tickets error:", error);
     res
       .status(500)
       .json({
@@ -516,7 +516,7 @@ export const createTicket = async (req, res) => {
     });
   } catch (error) {
     await client.query("ROLLBACK");
-    console.error("❌ Create ticket error:", error);
+    console.error("Create ticket error:", error);
     res.status(400).json({ error: error.message });
   } finally {
     client.release();
@@ -865,11 +865,11 @@ export const updateTicket = async (req, res) => {
 
     await client.query("COMMIT");
 
-    console.log("✅ Ticket updated successfully:", updated.ticket_id);
+    console.log("Ticket updated successfully:", updated.ticket_id);
     res.json({ message: "Ticket updated successfully", ticket: updated });
   } catch (error) {
     await client.query("ROLLBACK");
-    console.error("❌ Update ticket error:", error);
+    console.error("Update ticket error:", error);
     if (error.code === "23505")
       return res.status(409).json({ error: "Zoho CRM Code already exists" });
     res
@@ -897,7 +897,7 @@ export const deleteTicket = async (req, res) => {
       ticket: result.rows[0],
     });
   } catch (error) {
-    console.error("❌ Delete ticket error:", error);
+    console.error("Delete ticket error:", error);
     res
       .status(500)
       .json({ error: "Failed to delete ticket", details: error.message });
@@ -932,7 +932,7 @@ export const reactivateTicket = async (req, res) => {
       ticket: result.rows[0],
     });
   } catch (error) {
-    console.error("❌ Reactivate ticket error:", error);
+    console.error("Reactivate ticket error:", error);
     res
       .status(500)
       .json({ error: "Failed to reactivate ticket", details: error.message });
@@ -982,7 +982,7 @@ export const getManagerTicketsForExport = async (req, res) => {
 
     res.json({ tickets: result.rows, count: result.rows.length });
   } catch (error) {
-    console.error("❌ Export manager tickets error:", error);
+    console.error("Export manager tickets error:", error);
     res
       .status(500)
       .json({ error: "Failed to export tickets", details: error.message });
@@ -1021,7 +1021,7 @@ export const getTicketsByProject = async (req, res) => {
 
     res.json({ tickets: result.rows, count: result.rows.length });
   } catch (error) {
-    console.error("❌ Get project tickets error:", error);
+    console.error("Get project tickets error:", error);
     res
       .status(500)
       .json({ error: "Failed to fetch tickets", details: error.message });
@@ -1085,7 +1085,7 @@ export const getHoursUpdateRequests = async (req, res) => {
     const result = await pool.query(query, params);
     res.json({ requests: result.rows, count: result.rows.length });
   } catch (error) {
-    console.error("❌ Get hours update requests error:", error);
+    console.error("Get hours update requests error:", error);
     res
       .status(500)
       .json({
@@ -1192,7 +1192,7 @@ export const approveHoursRequest = async (req, res) => {
     });
   } catch (error) {
     await client.query("ROLLBACK");
-    console.error("❌ Approve hours request error:", error);
+    console.error("Approve hours request error:", error);
     res
       .status(500)
       .json({ error: "Failed to approve request", details: error.message });
@@ -1233,7 +1233,7 @@ export const rejectHoursRequest = async (req, res) => {
 
     res.json({ message: "Hours update request rejected.", requestId });
   } catch (error) {
-    console.error("❌ Reject hours request error:", error);
+    console.error("Reject hours request error:", error);
     res
       .status(500)
       .json({ error: "Failed to reject request", details: error.message });
@@ -1289,7 +1289,7 @@ export const getProjectBudgetInfo = async (req, res) => {
       budgetNotSet: projectBudget === 0,
     });
   } catch (error) {
-    console.error("❌ Get project budget info error:", error);
+    console.error("Get project budget info error:", error);
     res
       .status(500)
       .json({ error: "Failed to fetch budget info", details: error.message });
