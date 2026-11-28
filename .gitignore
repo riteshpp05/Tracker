@@ -32,4 +32,3 @@ Backend/uploads/*
 # Playwright Test Artifacts
 playwright-report/
 test-results/
-.neon

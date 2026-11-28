@@ -51,7 +51,6 @@ if (fs.existsSync(path.join(rootDir, "Backend", ".env"))) {
 
 const connectionString =
   process.argv[2] ||
-  process.env.DATABASE_URL_UNPOOLED ||
   process.env.DATABASE_URL ||
   process.env.POSTGRES_URL;
 
@@ -78,10 +77,6 @@ const sqlFiles = [
   "03-payroll-schema.sql",
   "04-cloudstine-enterprise-features.sql",
   "05-system-settings.sql",
-  "06-payroll-audit-hardening.sql",
-  "07-location-policy-schema.sql",
-  "08-v3-production-schema.sql",
-  "09-recruitment-careers-lifecycle.sql",
 ];
 
 async function run() {

@@ -92,20 +92,4 @@
   - API Integration Tests: 11/11 passed (`Backend/tests/payrollApi.test.js` exit code 0).
   - Frontend Production Build: `npm.cmd run build` transformed 2,731 modules in 19.99s with exit code 0 (`dist/index.html`, `dist/assets/index-IYrRXy-Y.css`, `dist/assets/index-CU9m0wNy.js`).
 
-## Cycle 5 - Minimalist UI, Neon Cloud Postgres Cutover & Demo Verification
-- **Frontend Minimalist Refactor**:
-  - `Frontend/src/components/Login.jsx`: Replaced cluttered split-pane marketing layout and sandbox selector with a clean centered login card, empty inputs by default, and a compact 1-line demo role quick-fill row.
-  - `Frontend/src/components/Layout.jsx`: Removed duplicate `Recruitment Pipeline` navigation item.
-- **Neon Serverless Postgres & Vercel Runtime Wiring**:
-  - `Backend/src/config/database.js`: Wired `@vercel/functions` (`attachDatabasePool`) for Vercel Fluid Compute, pooled `DATABASE_URL` routing, and fallback resolution of root `.env` alongside `Backend/.env`.
-  - `scripts/init-cloud-db.js`: Updated migration runner to use direct `DATABASE_URL_UNPOOLED` and execute all 9 chronological schemas (`01` through `09`).
-  - `neon.ts`: Linked Neon branch policy for `production` (Postgres enabled, paid AI Gateway disabled for free demo readiness).
-- **Verification Evidence**:
-  - Schema Migrations: 9/9 SQL scripts (`01`–`09`) executed cleanly on Neon Postgres 18 (52 public tables active).
-  - Payroll Engine Unit Tests: `node Backend/tests/payrollEngine.test.js` — 102 passed, 0 failed.
-  - Layer 2 API Integration Tests: `node Backend/tests/payrollApiIntegration.test.js` — 12 passed, 0 failed.
-  - Live E2E Demo Check (`NODE_ENV=production`): `/api/health` (`LIVE_DATABASE`), 4-persona auth, October 2026 Draft → Submit → Approve → Finalize → Bank CSV → Employee Payslip all verified against live Neon Postgres with zero fallbacks.
-  - Frontend Production Build: `vite build` succeeded in 18.69s (`dist/index.html`).
-
-
 

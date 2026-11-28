@@ -1,19 +1,5 @@
-import dotenv from "dotenv";
-import path from "path";
-import { fileURLToPath } from "url";
+import "dotenv/config";
 import pkg from "pg";
-import { attachDatabasePool } from "@vercel/functions";
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const rootEnvPath = path.resolve(__dirname, "../../../.env");
-const backendEnvPath = path.resolve(__dirname, "../../.env");
-
-// Load root .env first (Neon CLI writes here when .env exists at project root),
-// then allow Backend/.env to fill any remaining unset variables without clobbering root values.
-dotenv.config({ path: rootEnvPath });
-dotenv.config({ path: backendEnvPath });
-
 const { Pool, types } = pkg;
 
 // Force Postgres to return dates as strings (YYYY-MM-DD)
@@ -48,8 +34,8 @@ const poolConfig = connectionString
       ssl: isLocalhost(connectionString) ? false : { rejectUnauthorized: false },
       max: process.env.VERCEL ? 3 : 15,
       idleTimeoutMillis: 15000,
-      connectionTimeoutMillis: 5000,
-      statement_timeout: 10000,
+      connectionTimeoutMillis: 3500, // Quick failover so serverless lambdas don't hang
+      statement_timeout: 4000,
     }
   : {
       user: process.env.DB_USER,
@@ -63,14 +49,11 @@ const poolConfig = connectionString
           : false,
       max: process.env.VERCEL ? 3 : 15,
       idleTimeoutMillis: 15000,
-      connectionTimeoutMillis: 5000,
-      statement_timeout: 10000,
+      connectionTimeoutMillis: 3500,
+      statement_timeout: 4000,
     };
 
 const pool = new Pool(poolConfig);
-
-// Ensure idle connections are safely released before Vercel Fluid Compute suspends
-attachDatabasePool(pool);
 
 // Database connection events
 pool.on("connect", () => {
@@ -81,6 +64,10 @@ pool.on("connect", () => {
 
 pool.on("error", (err) => {
   console.error("[Database] Unexpected client error:", err.message);
+  // Do not exit in serverless/production to allow lambdas to recover
+  if (!process.env.VERCEL && process.env.NODE_ENV !== "production") {
+    // optional debug in local
+  }
 });
 
 export default pool;
