@@ -100,6 +100,10 @@ app.get(["/health", "/api/health"], async (req, res) => {
       hasDatabaseUrl: Boolean(process.env.DATABASE_URL || process.env.POSTGRES_URL),
       ...(dbError && { error: dbError }),
     },
+    aiGateway: {
+      configured: Boolean(process.env.NEON_AI_GATEWAY_BASE_URL && process.env.NEON_AI_GATEWAY_TOKEN),
+      branch: process.env.NEON_BRANCH || null,
+    },
     timestamp: new Date().toISOString(),
   });
 });

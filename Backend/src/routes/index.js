@@ -47,6 +47,7 @@ import recruitmentRoutes from "./recruitmentRoutes.js";
 import payrollRoutes from "./payrollRoutes.js";
 import attendanceRoutes from "./attendanceRoutes.js";
 import enterpriseRoutes from "./enterpriseRoutes.js";
+import aiRoutes from "./aiRoutes.js";
 
 const router = express.Router();
 
@@ -157,6 +158,7 @@ router.use("/recruitment", recruitmentRoutes);
 router.use("/payroll", payrollRoutes);
 router.use("/attendance", attendanceRoutes);
 router.use("/enterprise", enterpriseRoutes);
+router.use("/ai", aiRoutes);
 
 if (process.env.NODE_ENV === "development") {
   console.log("[Router] Enterprise API routes mounted with RBAC and security middleware");
