@@ -5,14 +5,6 @@ import { X, Printer, Download, Building2, UserCheck, ShieldCheck } from "lucide-
 export const PayslipModal = ({ isOpen, onClose, slipData }) => {
   const printRef = useRef(null);
 
-  if (!isOpen || !slipData) return null;
-
-  const { slip, earnings = [], deductions = [], employerContributions = [] } = slipData;
-
-  const handlePrint = () => {
-    window.print();
-  };
-
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === "Escape") onClose();
@@ -22,6 +14,17 @@ export const PayslipModal = ({ isOpen, onClose, slipData }) => {
       return () => window.removeEventListener("keydown", handleKeyDown);
     }
   }, [isOpen, onClose]);
+
+  if (!isOpen || !slipData) return null;
+
+  const slip = slipData.slip || slipData;
+  const earnings = slipData.earnings || [];
+  const deductions = slipData.deductions || [];
+  const employerContributions = slipData.employerContributions || [];
+
+  const handlePrint = () => {
+    window.print();
+  };
 
   const monthNames = [
     "", "January", "February", "March", "April", "May", "June",

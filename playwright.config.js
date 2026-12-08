@@ -26,14 +26,14 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: "node Backend/src/server.js",
-      url: "http://localhost:5000/health",
+      command: "python Backend/manage.py runserver 0.0.0.0:5000",
+      url: "http://127.0.0.1:5000/health",
       reuseExistingServer: true,
       timeout: 60000,
     },
     {
       command: "cmd /c \"cd Frontend && npm run dev\"",
-      url: "http://localhost:3000",
+      url: "http://127.0.0.1:3000",
       reuseExistingServer: true,
       timeout: 60000,
     },

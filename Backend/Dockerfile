@@ -1,21 +1,14 @@
-FROM node:20-bookworm-slim
+FROM python:3.11-slim
 
 WORKDIR /app
 
-# Install native build tools for modules like bcrypt
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    python3 \
-    make \
-    g++ \
-    && rm -rf /var/lib/apt/lists/*
-
-COPY package*.json ./
-
-RUN npm install
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
+RUN python manage.py migrate --noinput && python manage.py seed_db
+
 EXPOSE 5000
 
-# Automatically hash any plaintext passwords in DB on startup, then launch server
-CMD ["sh", "-c", "node hash_passwords.js || true; npm start"]
+CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:5000", "--workers", "4", "--timeout", "120"]

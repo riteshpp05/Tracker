@@ -6,11 +6,11 @@
   "type": "module",
   "scripts": {
     "build": "cd Frontend && npm install && npm run build",
-    "db:init": "node scripts/init-cloud-db.js",
-    "test": "node Backend/tests/payrollEngine.test.js && node Backend/tests/coreModulesApi.test.js",
+    "db:init": "python Backend/manage.py migrate && python Backend/manage.py seed_db",
+    "test": "python Backend/manage.py test",
     "test:e2e": "npx playwright test",
-    "start": "node Backend/src/server.js",
-    "dev:backend": "cd Backend && npm run dev",
+    "start": "python Backend/manage.py runserver 0.0.0.0:5000",
+    "dev:backend": "python Backend/manage.py runserver 0.0.0.0:5000",
     "dev:frontend": "cd Frontend && npm run dev"
   },
   "dependencies": {
