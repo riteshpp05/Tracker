@@ -158,8 +158,8 @@ export const payrollService = {
     return res.data;
   },
 
-  async simulateCtc(params) {
-    const res = await api.post("/payroll/location-policies/simulate", params);
+  async simulateCtc(params, config = {}) {
+    const res = await api.post("/payroll/location-policies/simulate", params, config);
     return res.data;
   },
 

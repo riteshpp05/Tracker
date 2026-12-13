@@ -2,8 +2,8 @@ import api from "./api";
 
 class NotificationService {
   // Get all notifications
-  async getNotifications() {
-    const response = await api.get("/notifications");
+  async getNotifications(config = {}) {
+    const response = await api.get("/notifications", config);
     return response.data;
   }
 

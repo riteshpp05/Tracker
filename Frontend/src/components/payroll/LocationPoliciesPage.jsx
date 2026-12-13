@@ -1,5 +1,5 @@
 // Frontend/src/components/payroll/LocationPoliciesPage.jsx
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   Sliders,
   Plus,
@@ -73,6 +73,7 @@ export const LocationPoliciesPage = () => {
   const [simUseGross, setSimUseGross] = useState(false);
   const [simResult, setSimResult] = useState(null);
   const [simLoading, setSimLoading] = useState(false);
+  const simAbortRef = useRef(null);
 
   // Custom PT Slabs Code Toggle
   const [showPtJsonEditor, setShowPtJsonEditor] = useState(false);
@@ -144,29 +145,49 @@ export const LocationPoliciesPage = () => {
     setShowPtJsonEditor(false);
   };
 
-  // Re-run simulator whenever form or sim inputs change
+  // Debounce simulator updates (~350ms) and cancel stale in-flight requests
   useEffect(() => {
-    runLiveSimulation();
-  }, [form, simTargetNet, simMonth, simGender, simUseGross]);
+    if (loading || !simTargetNet || parseFloat(simTargetNet) <= 0) return;
+
+    const timer = setTimeout(() => {
+      runLiveSimulation();
+    }, 350);
+
+    return () => {
+      clearTimeout(timer);
+      simAbortRef.current?.abort();
+    };
+  }, [form, simTargetNet, simMonth, simGender, simUseGross, loading]);
 
   const runLiveSimulation = async () => {
     if (!simTargetNet || parseFloat(simTargetNet) <= 0) return;
+
+    simAbortRef.current?.abort();
+    const controller = new AbortController();
+    simAbortRef.current = controller;
+
     setSimLoading(true);
     try {
-      const res = await payrollService.simulateCtc({
-        mode: form.basic_calculation_mode === "PERCENT_OF_CTC" ? "CTC_TO_NET" : "NET_TO_CTC",
-        policy: form,
-        netSalary: parseFloat(simTargetNet) || 0,
-        annualCtc: (parseFloat(simTargetNet) || 0) * 12 * 1.3,
-        month: parseInt(simMonth, 10),
-        gender: simGender,
-        useGrossForPt: simUseGross,
-      });
+      const res = await payrollService.simulateCtc(
+        {
+          mode: form.basic_calculation_mode === "PERCENT_OF_CTC" ? "CTC_TO_NET" : "NET_TO_CTC",
+          policy: form,
+          netSalary: parseFloat(simTargetNet) || 0,
+          annualCtc: (parseFloat(simTargetNet) || 0) * 12 * 1.3,
+          month: parseInt(simMonth, 10),
+          gender: simGender,
+          useGrossForPt: simUseGross,
+        },
+        { signal: controller.signal }
+      );
       setSimResult(res.data);
     } catch (err) {
+      if (err?.code === "ERR_CANCELED" || err?.name === "CanceledError") return;
       console.warn("Simulator live preview error:", err.message);
     } finally {
-      setSimLoading(false);
+      if (simAbortRef.current === controller) {
+        setSimLoading(false);
+      }
     }
   };
 
@@ -754,7 +775,10 @@ export const LocationPoliciesPage = () => {
 
       {/* Slide-over Audit Drawer for Policy History */}
       {historyDrawerOpen && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex justify-end">
+        <div
+          className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex justify-end"
+          data-lenis-prevent="true"
+        >
           <div className="bg-white w-full max-w-md h-full shadow-2xl border-l border-slate-200 flex flex-col">
             <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
               <div>
@@ -769,7 +793,7 @@ export const LocationPoliciesPage = () => {
               </button>
             </div>
 
-            <div className="p-5 overflow-y-auto space-y-3 flex-1 text-xs">
+            <div className="p-5 overflow-y-auto space-y-3 flex-1 min-h-0 text-xs" data-lenis-prevent="true">
               {historyLoading ? (
                 <div className="text-center py-8 text-slate-400">Loading history records...</div>
               ) : historyRecords.length === 0 ? (

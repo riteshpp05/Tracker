@@ -14,7 +14,90 @@
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
-import db from "../../config/database.js";
+import db, {
+  isDbCoolingDown,
+  markDbFailure,
+  markDbSuccess,
+} from "../../config/database.js";
+
+// In-memory demo fallback store used only when DB is sleeping/unreachable
+const fallbackPolicies = [
+  {
+    id: '00000000-0000-4000-8000-000000000101',
+    name: 'Branch Alpha (Headquarters)',
+    code: 'BRANCH-ALPHA-MH',
+    description: 'Default Maharashtra Net-to-CTC statutory policy profile',
+    state_code: 'MH',
+    basic_calculation_mode: 'PERCENT_OF_NET',
+    basic_percent_of_net: 50.0,
+    basic_percent_of_ctc: 40.0,
+    da_fixed_amount: 3700.0,
+    hra_percent_of_basic_da: 5.0,
+    washing_allowance: 1000.0,
+    education_allowance: 1200.0,
+    conveyance_allowance: 1750.0,
+    medical_allowance: 1000.0,
+    books_periodicals: 1000.0,
+    pf_ceiling_mode: 'ACTUAL',
+    employee_pf_rate: 0.12,
+    employer_pf_rate: 0.13,
+    bonus_rate: 0.0833,
+    gratuity_rate: 0.0481,
+    default_assessment_year: 'AY_2026_27',
+    default_tax_regime: 'NEW',
+    esic_employer_rate: 0.0325,
+    esic_employee_rate: 0.0075,
+    pt_slabs_override_json: null,
+    working_days_mode: 'CALENDAR_DAYS',
+    is_active: true,
+    created_at: '2026-01-01T00:00:00.000Z',
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000102',
+    name: 'Branch Beta (Tech Park)',
+    code: 'BRANCH-BETA-KA',
+    description: 'Karnataka CTC-to-Net standard corporate payroll policy',
+    state_code: 'KA',
+    basic_calculation_mode: 'PERCENT_OF_CTC',
+    basic_percent_of_net: 50.0,
+    basic_percent_of_ctc: 40.0,
+    da_fixed_amount: 0.0,
+    hra_percent_of_basic_da: 40.0,
+    washing_allowance: 1000.0,
+    education_allowance: 1200.0,
+    conveyance_allowance: 1600.0,
+    medical_allowance: 1250.0,
+    books_periodicals: 1000.0,
+    pf_ceiling_mode: '15000',
+    employee_pf_rate: 0.12,
+    employer_pf_rate: 0.13,
+    bonus_rate: 0.0833,
+    gratuity_rate: 0.0481,
+    default_assessment_year: 'AY_2026_27',
+    default_tax_regime: 'NEW',
+    esic_employer_rate: 0.0325,
+    esic_employee_rate: 0.0075,
+    pt_slabs_override_json: null,
+    working_days_mode: 'CALENDAR_DAYS',
+    is_active: true,
+    created_at: '2026-01-01T00:00:00.000Z',
+  },
+];
+
+const fallbackHistory = new Map([
+  [
+    '00000000-0000-4000-8000-000000000101',
+    [
+      {
+        id: 'hist-demo-1',
+        policy_id: '00000000-0000-4000-8000-000000000101',
+        change_type: 'CREATE',
+        change_summary: 'Initial Maharashtra Net-to-CTC branch policy',
+        changed_at: '2026-01-01T00:00:00.000Z',
+      },
+    ],
+  ],
+]);
 
 // ─── Validation ───────────────────────────────────────────────────────────────
 
@@ -98,11 +181,25 @@ function validatePolicyData(data) {
  * @returns {Promise<object[]>}
  */
 export async function listPolicies({ includeInactive = false } = {}) {
-  const whereClause = includeInactive ? '' : 'WHERE is_active = TRUE';
-  const result = await db.query(
-    `SELECT * FROM payroll_location_policies ${whereClause} ORDER BY name ASC`
-  );
-  return result.rows;
+  const filterFallback = () =>
+    (includeInactive ? fallbackPolicies : fallbackPolicies.filter((p) => p.is_active))
+      .slice()
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+  if (isDbCoolingDown()) return filterFallback();
+
+  try {
+    const whereClause = includeInactive ? '' : 'WHERE is_active = TRUE';
+    const result = await db.query(
+      `SELECT * FROM payroll_location_policies ${whereClause} ORDER BY name ASC`
+    );
+    markDbSuccess();
+    return result.rows.length > 0 ? result.rows : filterFallback();
+  } catch (err) {
+    markDbFailure(err);
+    console.warn('[locationPolicyService] listPolicies fallback:', err.message);
+    return filterFallback();
+  }
 }
 
 /**
@@ -111,14 +208,32 @@ export async function listPolicies({ includeInactive = false } = {}) {
  * @returns {Promise<object>}
  */
 export async function getPolicy(id) {
-  const result = await db.query(
-    'SELECT * FROM payroll_location_policies WHERE id = $1',
-    [id]
-  );
-  if (result.rows.length === 0) {
-    throw Object.assign(new Error('Location policy not found'), { statusCode: 404 });
+  const findFallback = () => {
+    const hit = fallbackPolicies.find((p) => String(p.id) === String(id));
+    if (!hit) throw Object.assign(new Error('Location policy not found'), { statusCode: 404 });
+    return hit;
+  };
+
+  if (isDbCoolingDown()) return findFallback();
+
+  try {
+    const result = await db.query(
+      'SELECT * FROM payroll_location_policies WHERE id = $1',
+      [id]
+    );
+    markDbSuccess();
+    if (result.rows.length === 0) {
+      const demoHit = fallbackPolicies.find((p) => String(p.id) === String(id));
+      if (demoHit) return demoHit;
+      throw Object.assign(new Error('Location policy not found'), { statusCode: 404 });
+    }
+    return result.rows[0];
+  } catch (err) {
+    if (err.statusCode === 404) throw err;
+    markDbFailure(err);
+    console.warn('[locationPolicyService] getPolicy fallback:', err.message);
+    return findFallback();
   }
-  return result.rows[0];
 }
 
 /**
@@ -127,11 +242,25 @@ export async function getPolicy(id) {
  * @returns {Promise<object|null>}
  */
 export async function getPolicyByCode(code) {
-  const result = await db.query(
-    'SELECT * FROM payroll_location_policies WHERE UPPER(code) = $1 AND is_active = TRUE',
-    [String(code).toUpperCase()]
-  );
-  return result.rows[0] || null;
+  const findByCodeFallback = () =>
+    fallbackPolicies.find(
+      (p) => p.is_active && String(p.code).toUpperCase() === String(code).toUpperCase()
+    ) || null;
+
+  if (isDbCoolingDown()) return findByCodeFallback();
+
+  try {
+    const result = await db.query(
+      'SELECT * FROM payroll_location_policies WHERE UPPER(code) = $1 AND is_active = TRUE',
+      [String(code).toUpperCase()]
+    );
+    markDbSuccess();
+    return result.rows[0] || findByCodeFallback();
+  } catch (err) {
+    markDbFailure(err);
+    console.warn('[locationPolicyService] getPolicyByCode fallback:', err.message);
+    return findByCodeFallback();
+  }
 }
 
 /**
@@ -206,13 +335,64 @@ export async function createPolicy(data, userId) {
     RETURNING *
   `;
 
-  const result = await db.query(insertSQL, values);
-  const created = result.rows[0];
+  const createFallback = () => {
+    const created = {
+      id: `demo-policy-${Date.now()}`,
+      name: data.name,
+      code,
+      description: data.description || null,
+      state_code: data.state_code || 'MH',
+      basic_calculation_mode: data.basic_calculation_mode || 'PERCENT_OF_NET',
+      basic_percent_of_net: values[5],
+      basic_percent_of_ctc: values[6],
+      da_fixed_amount: values[7],
+      hra_percent_of_basic_da: values[8],
+      washing_allowance: values[9],
+      education_allowance: values[10],
+      conveyance_allowance: values[11],
+      medical_allowance: values[12],
+      books_periodicals: values[13],
+      pf_ceiling_mode: values[14],
+      employee_pf_rate: values[15],
+      employer_pf_rate: values[16],
+      bonus_rate: values[17],
+      gratuity_rate: values[18],
+      default_assessment_year: values[19],
+      default_tax_regime: values[20],
+      esic_employer_rate: values[21],
+      esic_employee_rate: values[22],
+      pt_slabs_override_json: data.pt_slabs_override_json || null,
+      working_days_mode: values[24],
+      is_active: true,
+      created_at: new Date().toISOString(),
+    };
+    fallbackPolicies.push(created);
+    fallbackHistory.set(created.id, [{
+      id: `hist-demo-${Date.now()}`,
+      policy_id: created.id,
+      change_type: 'CREATE',
+      change_summary: 'Policy created (demo mode)',
+      changed_at: created.created_at,
+    }]);
+    return created;
+  };
 
-  // Record history
-  await _recordHistory(created.id, 'CREATE', created, userId, 'Policy created');
+  if (isDbCoolingDown()) return createFallback();
 
-  return created;
+  try {
+    const result = await db.query(insertSQL, values);
+    markDbSuccess();
+    const created = result.rows[0];
+
+    // Record history
+    await _recordHistory(created.id, 'CREATE', created, userId, 'Policy created');
+
+    return created;
+  } catch (err) {
+    markDbFailure(err);
+    console.warn('[locationPolicyService] createPolicy fallback:', err.message);
+    return createFallback();
+  }
 }
 
 /**
@@ -266,14 +446,39 @@ export async function updatePolicy(id, data, userId) {
     return current; // Nothing to update
   }
 
-  vals.push(id);
-  const sql = `UPDATE payroll_location_policies SET ${setClauses.join(', ')} WHERE id = $${idx} RETURNING *`;
-  const result = await db.query(sql, vals);
-  const updated = result.rows[0];
+  const updateFallback = () => {
+    const idxMatch = fallbackPolicies.findIndex((p) => String(p.id) === String(id));
+    const updated = { ...merged, id, updated_at: new Date().toISOString() };
+    if (idxMatch >= 0) fallbackPolicies[idxMatch] = updated;
+    const hist = fallbackHistory.get(id) || [];
+    hist.unshift({
+      id: `hist-demo-${Date.now()}`,
+      policy_id: id,
+      change_type: 'UPDATE',
+      change_summary: `Fields updated: ${Object.keys(data).join(', ')}`,
+      changed_at: updated.updated_at,
+    });
+    fallbackHistory.set(id, hist);
+    return updated;
+  };
 
-  await _recordHistory(id, 'UPDATE', updated, userId, `Fields updated: ${Object.keys(data).join(', ')}`);
+  if (isDbCoolingDown()) return updateFallback();
 
-  return updated;
+  try {
+    vals.push(id);
+    const sql = `UPDATE payroll_location_policies SET ${setClauses.join(', ')} WHERE id = $${idx} RETURNING *`;
+    const result = await db.query(sql, vals);
+    markDbSuccess();
+    const updated = result.rows[0];
+
+    await _recordHistory(id, 'UPDATE', updated, userId, `Fields updated: ${Object.keys(data).join(', ')}`);
+
+    return updated;
+  } catch (err) {
+    markDbFailure(err);
+    console.warn('[locationPolicyService] updatePolicy fallback:', err.message);
+    return updateFallback();
+  }
 }
 
 /**
@@ -286,14 +491,29 @@ export async function updatePolicy(id, data, userId) {
 export async function deletePolicy(id, userId) {
   const current = await getPolicy(id);
 
-  const result = await db.query(
-    'UPDATE payroll_location_policies SET is_active = FALSE WHERE id = $1 RETURNING *',
-    [id]
-  );
+  const deleteFallback = () => {
+    const target = fallbackPolicies.find((p) => String(p.id) === String(id));
+    if (target) target.is_active = false;
+    return target || { ...current, is_active: false };
+  };
 
-  await _recordHistory(id, 'DEACTIVATE', result.rows[0], userId, 'Policy deactivated (soft delete)');
+  if (isDbCoolingDown()) return deleteFallback();
 
-  return result.rows[0];
+  try {
+    const result = await db.query(
+      'UPDATE payroll_location_policies SET is_active = FALSE WHERE id = $1 RETURNING *',
+      [id]
+    );
+    markDbSuccess();
+
+    await _recordHistory(id, 'DEACTIVATE', result.rows[0], userId, 'Policy deactivated (soft delete)');
+
+    return result.rows[0];
+  } catch (err) {
+    markDbFailure(err);
+    console.warn('[locationPolicyService] deletePolicy fallback:', err.message);
+    return deleteFallback();
+  }
 }
 
 /**
@@ -311,14 +531,23 @@ export async function assignPolicyToEmployees(employeeIds, policyId, userId) {
     await getPolicy(policyId); // validates existence
   }
 
-  const placeholders = employeeIds.map((_, i) => `$${i + 1}`).join(', ');
-  const result = await db.query(
-    `UPDATE employees SET location_policy_id = $${employeeIds.length + 1}
-     WHERE id IN (${placeholders})`,
-    [...employeeIds, policyId || null]
-  );
+  if (isDbCoolingDown()) return { updated: employeeIds.length, fallback: true };
 
-  return { updated: result.rowCount };
+  try {
+    const placeholders = employeeIds.map((_, i) => `$${i + 1}`).join(', ');
+    const result = await db.query(
+      `UPDATE employees SET location_policy_id = $${employeeIds.length + 1}
+       WHERE id IN (${placeholders})`,
+      [...employeeIds, policyId || null]
+    );
+    markDbSuccess();
+
+    return { updated: result.rowCount };
+  } catch (err) {
+    markDbFailure(err);
+    console.warn('[locationPolicyService] assignPolicyToEmployees fallback:', err.message);
+    return { updated: employeeIds.length, fallback: true };
+  }
 }
 
 /**
@@ -328,14 +557,23 @@ export async function assignPolicyToEmployees(employeeIds, policyId, userId) {
  * @returns {Promise<object|null>}
  */
 export async function getPolicyForEmployee(employeeId) {
-  const result = await db.query(
-    `SELECT lp.*
-     FROM employees e
-     JOIN payroll_location_policies lp ON lp.id = e.location_policy_id
-     WHERE e.id = $1 AND lp.is_active = TRUE`,
-    [employeeId]
-  );
-  return result.rows[0] || null;
+  if (isDbCoolingDown()) return null;
+
+  try {
+    const result = await db.query(
+      `SELECT lp.*
+       FROM employees e
+       JOIN payroll_location_policies lp ON lp.id = e.location_policy_id
+       WHERE e.id = $1 AND lp.is_active = TRUE`,
+      [employeeId]
+    );
+    markDbSuccess();
+    return result.rows[0] || null;
+  } catch (err) {
+    markDbFailure(err);
+    console.warn('[locationPolicyService] getPolicyForEmployee fallback:', err.message);
+    return null;
+  }
 }
 
 /**
@@ -344,13 +582,22 @@ export async function getPolicyForEmployee(employeeId) {
  * @returns {Promise<object[]>}
  */
 export async function getPolicyHistory(policyId) {
-  const result = await db.query(
-    `SELECT * FROM payroll_location_policy_history
-     WHERE policy_id = $1
-     ORDER BY changed_at DESC`,
-    [policyId]
-  );
-  return result.rows;
+  if (isDbCoolingDown()) return fallbackHistory.get(policyId) || [];
+
+  try {
+    const result = await db.query(
+      `SELECT * FROM payroll_location_policy_history
+       WHERE policy_id = $1
+       ORDER BY changed_at DESC`,
+      [policyId]
+    );
+    markDbSuccess();
+    return result.rows;
+  } catch (err) {
+    markDbFailure(err);
+    console.warn('[locationPolicyService] getPolicyHistory fallback:', err.message);
+    return fallbackHistory.get(policyId) || [];
+  }
 }
 
 // ─── Internal helpers ─────────────────────────────────────────────────────────

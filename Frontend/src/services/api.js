@@ -6,13 +6,13 @@ const API_URL = import.meta.env.VITE_API_URL || "/api";
 const cache = new Map();
 const CACHE_DURATION = 5 * 60 * 1000; // 5 minutes
 
-// Create Axios instance
+// Create Axios instance (25s headroom handles serverless cold starts & DB wake-ups)
 const api = axios.create({
   baseURL: API_URL,
   headers: {
     "Content-Type": "application/json",
   },
-  timeout: 10000,
+  timeout: 25000,
 });
 
 // Set default auth token if available in storage on load

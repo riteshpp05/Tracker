@@ -20,10 +20,12 @@ import {
   RefreshCw,
 } from "lucide-react";
 import payrollService from "../../services/payrollService";
+import { useAuth } from "../../hooks/useAuth";
 import { PayslipModal } from "./PayslipModal";
 import { toast } from "sonner";
 
 export const MonthlyPayrollPage = () => {
+  const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const initialMonth = Number(searchParams.get("month")) || new Date().getMonth() + 1;
   const initialYear = Number(searchParams.get("year")) || new Date().getFullYear();
@@ -37,6 +39,7 @@ export const MonthlyPayrollPage = () => {
   const [readinessData, setReadinessData] = useState(null);
   const [runData, setRunData] = useState(null);
   const [approvalNotes, setApprovalNotes] = useState("");
+  const [calculationBlockErrors, setCalculationBlockErrors] = useState([]);
 
   // Payslip Modal State
   const [selectedSlipData, setSelectedSlipData] = useState(null);
@@ -54,12 +57,14 @@ export const MonthlyPayrollPage = () => {
 
   const handleCheckReadiness = async () => {
     setLoading(true);
+    setCalculationBlockErrors([]);
     try {
-      const res = await payrollService.checkReadiness(month, year);
-      setReadinessData(res.data);
+      const [res, runsRes] = await Promise.all([
+        payrollService.checkReadiness(month, year),
+        payrollService.getPayrollRuns(),
+      ]);
 
-      // Check if existing run exists
-      const runsRes = await payrollService.getPayrollRuns();
+      // Check if existing run exists before finalizing readiness display so button & status render in sync
       const existingRun = (runsRes.data || []).find(
         (r) => Number(r.month) === Number(month) && Number(r.year) === Number(year)
       );
@@ -79,6 +84,7 @@ export const MonthlyPayrollPage = () => {
         setRunData(null);
         setCurrentStep(2); // Ready to calculate
       }
+      setReadinessData(res.data);
     } catch (err) {
       console.error("Readiness check error:", err);
       toast.error("Failed to verify payroll readiness");
@@ -89,6 +95,7 @@ export const MonthlyPayrollPage = () => {
 
   const handleCalculateDraft = async () => {
     setLoading(true);
+    setCalculationBlockErrors([]);
     try {
       const res = await payrollService.calculateDraftRun(month, year);
       toast.success(res.message || "Draft payroll calculated successfully");
@@ -96,7 +103,17 @@ export const MonthlyPayrollPage = () => {
       setRunData(detailRes.data);
       setCurrentStep(3);
     } catch (err) {
-      toast.error(err.response?.data?.error || "Failed to calculate draft payroll");
+      const errData = err.response?.data;
+      const details = Array.isArray(errData?.details) ? errData.details : [];
+      if (details.length > 0) {
+        setCalculationBlockErrors(details);
+      }
+      const firstDetail = details[0]?.message || (typeof details[0] === "string" ? details[0] : "");
+      toast.error(
+        firstDetail
+          ? `${errData?.error || "Calculation blocked"}: ${firstDetail}`
+          : errData?.error || "Failed to calculate draft payroll"
+      );
     } finally {
       setLoading(false);
     }
@@ -333,29 +350,38 @@ export const MonthlyPayrollPage = () => {
           </div>
 
           {/* Warnings & Errors Box */}
-          {readinessData?.readiness?.blockingCount > 0 ? (
-            <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 space-y-2">
-              <div className="font-bold flex items-center gap-1.5">
-                <AlertTriangle className="w-4 h-4 text-rose-600" />
-                <span>Calculation Blocked ({readinessData.readiness.blockingCount} issues)</span>
+          {(() => {
+            const serverBlockingErrors =
+              readinessData?.readiness?.blockingCount > 0
+                ? readinessData.readiness.blockingErrors
+                : calculationBlockErrors;
+            if (serverBlockingErrors.length > 0) {
+              return (
+                <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 space-y-2">
+                  <div className="font-bold flex items-center gap-1.5">
+                    <AlertTriangle className="w-4 h-4 text-rose-600" />
+                    <span>Calculation Blocked ({serverBlockingErrors.length} issues)</span>
+                  </div>
+                  <ul className="list-disc pl-5 space-y-1 text-[11px]">
+                    {serverBlockingErrors.map((err, idx) => (
+                      <li key={idx}>{err?.message || (typeof err === "string" ? err : JSON.stringify(err))}</li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            }
+            return (
+              <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800">
+                <div className="font-bold flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                  <span>Ready for Processing</span>
+                </div>
+                <p className="text-[11px] text-emerald-700 mt-1">
+                  All {readinessData?.readiness?.readyEmployees || 0} employees have active salary structure assignments and approved records.
+                </p>
               </div>
-              <ul className="list-disc pl-5 space-y-1 text-[11px]">
-                {readinessData.readiness.blockingErrors.map((err, idx) => (
-                  <li key={idx}>{err.message}</li>
-                ))}
-              </ul>
-            </div>
-          ) : (
-            <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800">
-              <div className="font-bold flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                <span>Ready for Processing</span>
-              </div>
-              <p className="text-[11px] text-emerald-700 mt-1">
-                All {readinessData?.readiness?.readyEmployees || 0} employees have active salary structure assignments and approved records.
-              </p>
-            </div>
-          )}
+            );
+          })()}
 
           {readinessData?.readiness?.warningCount > 0 && (
             <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 space-y-1">
@@ -370,7 +396,7 @@ export const MonthlyPayrollPage = () => {
 
           {/* Calculation Trigger Button */}
           <div className="pt-2 flex justify-end">
-            {runData?.run?.is_locked ? (
+            {runData?.run?.is_locked || runData?.run?.status === "FINALIZED" || runData?.run?.status === "PAID" ? (
               <div className="flex items-center gap-2 text-xs font-semibold text-emerald-700 bg-emerald-50 px-4 py-2 rounded-xl border border-emerald-200">
                 <Lock className="w-4 h-4" />
                 <span>Finalized & Locked (Ref: {runData.run.run_code})</span>
@@ -443,31 +469,47 @@ export const MonthlyPayrollPage = () => {
                   </button>
                 )}
 
-                {runData.run.status === "SUBMITTED" && (
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      placeholder="Approval comment..."
-                      value={approvalNotes}
-                      onChange={(e) => setApprovalNotes(e.target.value)}
-                      className="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5"
-                    />
-                    <button
-                      onClick={handleApprove}
-                      disabled={loading}
-                      className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold transition cursor-pointer"
-                    >
-                      Approve Run
-                    </button>
-                    <button
-                      onClick={handleReject}
-                      disabled={loading}
-                      className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold transition cursor-pointer"
-                    >
-                      Reject
-                    </button>
-                  </div>
-                )}
+                {runData.run.status === "SUBMITTED" && (() => {
+                  const currentUserId = String(user?.id || user?.employeeId || user?.employee_id || "").toLowerCase().trim();
+                  const submittedById = String(runData.run.submitted_by || "").toLowerCase().trim();
+                  const isSelfSubmitter = Boolean(submittedById && currentUserId && submittedById === currentUserId);
+                  const isCheckerAllowed = Boolean(user?.isAdmin || user?.role === "ADMIN" || !isSelfSubmitter);
+
+                  if (!isCheckerAllowed) {
+                    return (
+                      <div className="flex items-center gap-2 text-xs font-semibold text-amber-800 bg-amber-50 px-3.5 py-1.5 rounded-xl border border-amber-200">
+                        <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
+                        <span>Awaiting Checker Approval (Maker-Checker Separation)</span>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        placeholder="Approval comment..."
+                        value={approvalNotes}
+                        onChange={(e) => setApprovalNotes(e.target.value)}
+                        className="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5"
+                      />
+                      <button
+                        onClick={handleApprove}
+                        disabled={loading}
+                        className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold transition cursor-pointer"
+                      >
+                        Approve Run
+                      </button>
+                      <button
+                        onClick={handleReject}
+                        disabled={loading}
+                        className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold transition cursor-pointer"
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  );
+                })()}
 
                 {runData.run.status === "APPROVED" && (
                   <button

@@ -12,25 +12,40 @@ export function NotificationPopover() {
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(false);
+  const abortRef = useRef(null);
 
   const fetchNotifications = async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     try {
       setLoading(true);
-      const data = await notificationService.getNotifications();
+      const data = await notificationService.getNotifications({ signal: controller.signal });
       const list = Array.isArray(data) ? data : data?.notifications || [];
       setNotifications(list);
       setUnreadCount(list.filter((n) => !n.is_read).length);
     } catch (err) {
+      if (err?.code === "ERR_CANCELED" || err?.name === "CanceledError") return;
       console.warn("Could not load notifications:", err);
     } finally {
-      setLoading(false);
+      if (abortRef.current === controller) {
+        setLoading(false);
+      }
     }
   };
 
   useEffect(() => {
     fetchNotifications();
-    const interval = setInterval(fetchNotifications, 60000);
-    return () => clearInterval(interval);
+    const interval = setInterval(() => {
+      if (typeof document === "undefined" || !document.hidden) {
+        fetchNotifications();
+      }
+    }, 60000);
+    return () => {
+      clearInterval(interval);
+      abortRef.current?.abort();
+    };
   }, []);
 
   const handleMarkAsRead = async (id, e) => {

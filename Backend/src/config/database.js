@@ -55,14 +55,61 @@ const poolConfig = connectionString
 
 const pool = new Pool(poolConfig);
 
+// Short cooldown circuit breaker when Postgres is sleeping/unreachable so
+// middleware and concurrent requests fail fast to demo fallbacks instead of queuing timeouts.
+const DB_COOLDOWN_MS = 15000;
+let dbCooldownUntil = 0;
+
+const TRANSIENT_DB_CODES = new Set([
+  "ETIMEDOUT",
+  "ECONNREFUSED",
+  "ENOTFOUND",
+  "EHOSTUNREACH",
+  "ECONNRESET",
+  "57P01",
+  "57P02",
+  "57P03",
+  "08001",
+  "08006",
+]);
+
+export function isTransientDbError(err) {
+  if (!err) return false;
+  if (TRANSIENT_DB_CODES.has(err.code)) return true;
+  const msg = String(err.message || "").toLowerCase();
+  return (
+    msg.includes("timeout") ||
+    msg.includes("connection terminated") ||
+    msg.includes("econnrefused") ||
+    msg.includes("enotfound") ||
+    msg.includes("terminating connection")
+  );
+}
+
+export function isDbCoolingDown() {
+  return Date.now() < dbCooldownUntil;
+}
+
+export function markDbFailure(err) {
+  if (isTransientDbError(err)) {
+    dbCooldownUntil = Date.now() + DB_COOLDOWN_MS;
+  }
+}
+
+export function markDbSuccess() {
+  dbCooldownUntil = 0;
+}
+
 // Database connection events
 pool.on("connect", () => {
+  markDbSuccess();
   if (process.env.NODE_ENV !== "test") {
     console.log("[Database] Client connected to pool");
   }
 });
 
 pool.on("error", (err) => {
+  markDbFailure(err);
   console.error("[Database] Unexpected client error:", err.message);
   // Do not exit in serverless/production to allow lambdas to recover
   if (!process.env.VERCEL && process.env.NODE_ENV !== "production") {

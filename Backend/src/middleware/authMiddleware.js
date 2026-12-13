@@ -1,5 +1,9 @@
 import jwt from "jsonwebtoken";
-import pool from "../config/database.js";
+import pool, {
+  isDbCoolingDown,
+  markDbFailure,
+  markDbSuccess,
+} from "../config/database.js";
 
 // Middleware to authenticate JWT tokens
 const authenticateToken = async (req, res, next) => {
@@ -15,30 +19,34 @@ const authenticateToken = async (req, res, next) => {
     const decoded = jwt.verify(token, jwtSecret);
 
     let user = null;
-    try {
-      // Join user_roles to get role name
-      const result = await pool.query(
-        `SELECT 
-           e.employee_id, 
-           e.employee_code, 
-           e.email,
-           e.role AS role_id,
-           ur.name AS role_name,
-           e.is_active,
-           e.department AS department_id,
-           d.name AS department_name
-         FROM employees e
-         LEFT JOIN user_roles ur ON ur.id = e.role
-         LEFT JOIN departments d ON d.id = e.department
-         WHERE e.employee_id = $1`,
-        [decoded.id]
-      );
+    if (!isDbCoolingDown()) {
+      try {
+        // Join user_roles to get role name
+        const result = await pool.query(
+          `SELECT 
+             e.employee_id, 
+             e.employee_code, 
+             e.email,
+             e.role AS role_id,
+             ur.name AS role_name,
+             e.is_active,
+             e.department AS department_id,
+             d.name AS department_name
+           FROM employees e
+           LEFT JOIN user_roles ur ON ur.id = e.role
+           LEFT JOIN departments d ON d.id = e.department
+           WHERE e.employee_id = $1`,
+          [decoded.id]
+        );
 
-      if (result.rows.length > 0) {
-        user = result.rows[0];
+        markDbSuccess();
+        if (result.rows.length > 0) {
+          user = result.rows[0];
+        }
+      } catch (dbErr) {
+        markDbFailure(dbErr);
+        console.warn("[AuthMiddleware] Database lookup failed, using token payload:", dbErr.message);
       }
-    } catch (dbErr) {
-      console.warn("[AuthMiddleware] Database lookup failed, using token payload:", dbErr.message);
     }
 
     if (user && !user.is_active) {

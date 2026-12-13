@@ -410,7 +410,7 @@ export const Layout = ({ children }) => {
 
       {/* ── MAIN AREA ── */}
       <div
-        className={`flex-1 flex flex-col min-w-0 transition-all duration-200 overflow-hidden ${
+        className={`flex-1 flex flex-col min-w-0 min-h-0 transition-all duration-200 overflow-hidden ${
           sidebarOpen ? "lg:ml-64" : ""
         }`}
       >
@@ -522,7 +522,7 @@ export const Layout = ({ children }) => {
         </header>
 
         {/* Scrollable content */}
-        <main ref={mainRef} className="flex-1 min-w-0 overflow-x-hidden overflow-y-auto main-scroll-area">
+        <main ref={mainRef} className="flex-1 min-w-0 min-h-0 overflow-x-hidden overflow-y-auto main-scroll-area">
           <div ref={contentRef} className="min-h-full">
             <ErrorBoundary resetKey={location.pathname}>
               <div key={location.pathname} className="min-h-full animate-[fadeIn_0.15s_ease-out]">
