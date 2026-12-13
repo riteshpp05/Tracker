@@ -1,4 +1,4 @@
-import pool from "../config/database.js";
+import pool, { isDbCoolingDown, markDbFailure, markDbSuccess } from "../config/database.js";
 import { toMinutes, minutesToHHMM } from "../utils/timeUtils.js";
 
 // ====================================
@@ -1038,6 +1038,10 @@ export const getTicketsByProject = async (req, res) => {
  * Manager: get only their own requests
  */
 export const getHoursUpdateRequests = async (req, res) => {
+  if (isDbCoolingDown()) {
+    return res.json({ requests: [], count: 0, fallback: true });
+  }
+
   try {
     const userRole = req.user?.role;
     const userId = req.user?.id;
@@ -1083,15 +1087,13 @@ export const getHoursUpdateRequests = async (req, res) => {
     query += " ORDER BY h.requested_at DESC";
 
     const result = await pool.query(query, params);
+    markDbSuccess();
     res.json({ requests: result.rows, count: result.rows.length });
   } catch (error) {
-    console.error("Get hours update requests error:", error);
-    res
-      .status(500)
-      .json({
-        error: "Failed to fetch hours update requests",
-        details: error.message,
-      });
+    markDbFailure(error);
+    // Gracefully degrade when optional migration table ticket_hours_update_history is absent or DB unavailable
+    console.warn("[Tickets] getHoursUpdateRequests fallback:", error.message);
+    res.json({ requests: [], count: 0, fallback: true });
   }
 };
 

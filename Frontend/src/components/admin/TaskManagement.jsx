@@ -101,12 +101,16 @@ export function TaskManagement() {
   const fetchInternalProjects = async () => {
     try {
       const data = await taskService.getAllTasks();
-      // Extract unique internal projects
+      // Extract unique string internal projects (DB schema may store boolean true on generic internal tasks)
       const projects = [
         ...new Set(
           (data.tasks || [])
-            .map((t) => t.internal_project)
-            .filter((p) => p && p.trim())
+            .map((t) =>
+              typeof t.internal_project === "string"
+                ? t.internal_project.trim()
+                : ""
+            )
+            .filter(Boolean)
         ),
       ];
       setInternalProjects(projects.sort());
@@ -118,9 +122,10 @@ export function TaskManagement() {
   const handleEdit = (task) => {
     setEditingTask(task);
     setFormData({
-      department: task.department || "",
-      internalProject: task.internal_project || "",
-      task: task.task || "",
+      department: typeof task.department === "string" ? task.department : "",
+      internalProject:
+        typeof task.internal_project === "string" ? task.internal_project : "",
+      task: typeof task.task === "string" ? task.task : "",
       newDepartment: "",
       newInternalProject: "",
     });
@@ -297,10 +302,14 @@ export function TaskManagement() {
 
   const filteredTasks = tasks.filter((t) => {
     const search = searchQuery.toLowerCase();
+    const taskName = typeof t.task === "string" ? t.task : "";
+    const deptName = typeof t.department === "string" ? t.department : "";
+    const projectName =
+      typeof t.internal_project === "string" ? t.internal_project : "";
     return (
-      (t.task || "").toLowerCase().includes(search) ||
-      (t.department || "").toLowerCase().includes(search) ||
-      (t.internal_project || "").toLowerCase().includes(search)
+      taskName.toLowerCase().includes(search) ||
+      deptName.toLowerCase().includes(search) ||
+      projectName.toLowerCase().includes(search)
     );
   });
 
@@ -398,7 +407,11 @@ export function TaskManagement() {
                         <TableCell>
                           <div className="flex items-center gap-2">
                             <Briefcase className="h-4 w-4 text-muted-foreground" />
-                            {task.internal_project || "-"}
+                            {typeof task.internal_project === "string" && task.internal_project
+                              ? task.internal_project
+                              : task.internal_project === true
+                              ? "Internal Overhead"
+                              : "-"}
                           </div>
                         </TableCell>
                         <TableCell>{task.task}</TableCell>

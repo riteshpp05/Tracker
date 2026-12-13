@@ -45,6 +45,7 @@ import timesheetService from "../../services/timesheetService";
 import projectService from "../../services/projectService";
 import ticketService from "../../services/ticketService";
 import taskService from "../../services/taskService";
+import { useAuth } from "../../hooks/useAuth";
 import { format, startOfWeek, addDays, isSameDay, addWeeks, subWeeks } from "date-fns";
 
 // ============================================
@@ -143,16 +144,6 @@ function getWeekDatesFrom(date) {
   return { start, end, dates };
 }
 
-const getUser = () => {
-  try {
-    const userData = localStorage.getItem("user");
-    if (userData) return JSON.parse(userData);
-  } catch (error) {
-    console.error("Failed to get user:", error);
-  }
-  return null;
-};
-
 export function EmployeeTimesheetEntry() {
   const [projects, setProjects] = useState([]);
   const [tickets, setTickets] = useState([]);
@@ -187,7 +178,9 @@ export function EmployeeTimesheetEntry() {
   });
   const [errors, setErrors] = useState({ hours: "" });
 
-  const user = getUser();
+  const { user } = useAuth();
+  const userId = user?.id;
+  const userDept = user?.departmentId || user?.department_id || user?.department || "";
 
   useEffect(() => {
     sessionStorage.setItem(SELECTED_DATE_KEY, selectedDay.toISOString());
@@ -315,7 +308,7 @@ export function EmployeeTimesheetEntry() {
 
   useEffect(() => {
     loadEntries();
-  }, [weekKey]);
+  }, [weekKey, userId]);
 
   useEffect(() => {
     if (form.projectId) {
@@ -379,13 +372,13 @@ export function EmployeeTimesheetEntry() {
   }, [selectedDay, form.projectId]);
 
   useEffect(() => {
+    let isCancelled = false;
     async function fetchTasks() {
-      const dept = user?.departmentId || user?.department_id || user?.department;
       try {
         let taskList = [];
-        if (form.projectId && dept) {
+        if (form.projectId && userDept) {
           const data = await taskService.getTasksByDepartmentAndProject(
-            dept,
+            userDept,
             form.projectId,
           );
           if (data?.tasks && data.tasks.length > 0) {
@@ -396,6 +389,7 @@ export function EmployeeTimesheetEntry() {
           const all = await taskService.getAllTasks();
           taskList = all?.tasks || [];
         }
+        if (isCancelled) return;
 
         const normalizedTasks = taskList.map((tsk) => ({
           id: String(tsk.task_id || tsk.id),
@@ -419,6 +413,7 @@ export function EmployeeTimesheetEntry() {
           };
         });
       } catch (err) {
+        if (isCancelled) return;
         console.error("Task fetch error:", err);
         const fallbackTasks = [
           { id: "b3000000-0000-0000-0000-000000000010", name: "Time Tracker & Payroll Engine Development" },
@@ -429,7 +424,10 @@ export function EmployeeTimesheetEntry() {
       }
     }
     fetchTasks();
-  }, [form.projectId, user]);
+    return () => {
+      isCancelled = true;
+    };
+  }, [form.projectId, userDept]);
 
   const handlePrevWeek = () => {
     setSelectedDay((prev) => subWeeks(prev, 1));

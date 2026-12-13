@@ -1,4 +1,4 @@
-import pool from "../../config/database.js";
+import pool, { isDbCoolingDown, markDbFailure, markDbSuccess } from "../../config/database.js";
 
 // ===============================================
 // GET ASSIGNED PROJECTS
@@ -331,6 +331,10 @@ END,
 // Show all tickets (active + expired with entries)
 // ===============================================
 export const getEmployeeAssignedTickets = async (req, res) => {
+  if (isDbCoolingDown()) {
+    return res.json({ tickets: [], fallback: true });
+  }
+
   try {
     const userId = req.user.id;
     const userRole = req.user.role;
@@ -339,7 +343,7 @@ export const getEmployeeAssignedTickets = async (req, res) => {
     let params = [userId];
 
     if (userRole === "MANAGER") {
-      // MANAGER query - uses ticket_manager_assign_id
+      // MANAGER query - tracks hours logged by manager on scoped tickets
       query = `
         SELECT 
           tms.id                           AS assignment_id,
@@ -362,12 +366,12 @@ export const getEmployeeAssignedTickets = async (req, res) => {
           COALESCE((
             SELECT SUM(d.total_hours)
             FROM daily_timesheet_entries d
-            WHERE d.ticket_manager_assign_id = tms.id
+            WHERE d.ticket_id = t.ticket_id AND d.employee_id = $1
           ), 0) AS used_minutes,
           COALESCE((
             SELECT COUNT(*)
             FROM daily_timesheet_entries d
-            WHERE d.ticket_manager_assign_id = tms.id
+            WHERE d.ticket_id = t.ticket_id AND d.employee_id = $1
           ), 0) AS entry_count
         FROM ticket_manager_scope tms
         JOIN ticket_master  t ON tms.ticket_id  = t.ticket_id
@@ -430,14 +434,32 @@ export const getEmployeeAssignedTickets = async (req, res) => {
     }
 
     let result = await pool.query(query, params);
+    markDbSuccess();
 
     if (result.rows.length === 0) {
       const fallbackTickets = await pool.query(
-        `SELECT ticket_id, ticket_name, description, status, zoho_crm_code, start_date, end_date
-         FROM ticket_master
-         WHERE project_id = $1 AND is_active = TRUE
-         ORDER BY ticket_name ASC`,
-        [projectId]
+        `SELECT
+           t.ticket_id                   AS assignment_id,
+           t.is_active                   AS ticket_is_active,
+           t.start_date                  AS ticket_start_date,
+           t.end_date                    AS ticket_end_date,
+           CASE WHEN t.end_date < CURRENT_DATE THEN TRUE ELSE FALSE END AS is_expired,
+           c.client_name,
+           p.project_name,
+           p.zoho_crm_code               AS project_code,
+           t.ticket_name,
+           t.zoho_crm_code               AS ticket_code,
+           t.description                 AS description,
+           t.start_date                  AS assign_start_date,
+           t.end_date                    AS assign_end_date,
+           COALESCE(t.billable_hours, 0) AS budget_minutes,
+           0 AS used_minutes,
+           0 AS entry_count
+         FROM ticket_master t
+         JOIN project_master p ON t.project_id = p.project_id
+         LEFT JOIN client_master c ON p.client_id = c.client_id
+         WHERE t.is_active = TRUE
+         ORDER BY t.ticket_name ASC`
       );
       if (fallbackTickets.rows.length > 0) {
         result = fallbackTickets;
@@ -445,8 +467,9 @@ export const getEmployeeAssignedTickets = async (req, res) => {
     }
     res.json({ tickets: result.rows });
   } catch (error) {
-    console.error("Get assigned tickets error:", error);
-    res.status(500).json({ error: "Failed to fetch assigned tickets" });
+    markDbFailure(error);
+    console.warn("[Timesheet] getEmployeeAssignedTickets fallback:", error.message);
+    res.json({ tickets: [], fallback: true });
   }
 };
 

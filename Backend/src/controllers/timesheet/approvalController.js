@@ -398,33 +398,39 @@
 
 // export const getAllPendingApprovals = getPendingApprovals;
 
-import pool from "../../config/database.js";
+import pool, { isDbCoolingDown, markDbFailure, markDbSuccess } from "../../config/database.js";
 import { triggerTimesheetDecision } from "../emailController.js";
 
-async function getTimesheetStatusId(statusName) {
-  const result = await pool.query(
-    "SELECT id FROM timesheet_status WHERE name = $1",
-    [statusName],
-  );
-  if (result.rows.length === 0) {
-    throw new Error(`Timesheet status "${statusName}" not found`);
-  }
-  return result.rows[0].id;
+const STATUS_FALLBACKS = {
+  Manager_Approved: "Approved",
+  Admin_Approved: "Approved",
+  Manager_Rejected: "Rejected",
+  Admin_Rejected: "Rejected",
+};
+
+async function getTimesheetStatusMap() {
+  const result = await pool.query("SELECT id, name FROM timesheet_status");
+  markDbSuccess();
+  return new Map(result.rows.map((r) => [r.name, r.id]));
 }
-// Helper: resolve multiple timesheet_status ids from names
+
+function resolveStatusIdFromMap(map, statusName) {
+  if (map.has(statusName)) return map.get(statusName);
+  const fallback = STATUS_FALLBACKS[statusName];
+  if (fallback && map.has(fallback)) return map.get(fallback);
+  return undefined;
+}
+
+// Helper: resolve multiple unique timesheet_status ids without crashing when DB only seeds coarse statuses
 async function getTimesheetStatusIds(statusNames) {
   if (!statusNames || statusNames.length === 0) return [];
-  const result = await pool.query(
-    "SELECT id, name FROM timesheet_status WHERE name = ANY($1)",
-    [statusNames],
-  );
-  const map = new Map(result.rows.map((r) => [r.name, r.id]));
-  return statusNames.map((name) => {
-    const id = map.get(name);
-    if (id === undefined)
-      throw new Error(`Timesheet status "${name}" not found`);
-    return id;
-  });
+  const map = await getTimesheetStatusMap();
+  const ids = new Set();
+  for (const name of statusNames) {
+    const id = resolveStatusIdFromMap(map, name);
+    if (id !== undefined) ids.add(id);
+  }
+  return [...ids];
 }
 // Helper function to extract date from various formats
 function extractDateString(dateInput) {
@@ -499,11 +505,22 @@ export const approveRejectWeek = async (req, res) => {
     // Resolve all needed status IDs up-front
     // --------------------------------------------------
 
-    const submittedStatusId = await getTimesheetStatusId("Submitted");
-    const managerApprovedId = await getTimesheetStatusId("Manager_Approved");
-    const managerRejectedId = await getTimesheetStatusId("Manager_Rejected");
-    const adminApprovedId = await getTimesheetStatusId("Admin_Approved");
-    const adminRejectedId = await getTimesheetStatusId("Admin_Rejected");
+    const statusMap = await getTimesheetStatusMap();
+    const submittedStatusId = resolveStatusIdFromMap(statusMap, "Submitted");
+    const managerApprovedId = resolveStatusIdFromMap(statusMap, "Manager_Approved");
+    const managerRejectedId = resolveStatusIdFromMap(statusMap, "Manager_Rejected");
+    const adminApprovedId = resolveStatusIdFromMap(statusMap, "Admin_Approved");
+    const adminRejectedId = resolveStatusIdFromMap(statusMap, "Admin_Rejected");
+    if (
+      submittedStatusId === undefined ||
+      managerApprovedId === undefined ||
+      managerRejectedId === undefined ||
+      adminApprovedId === undefined ||
+      adminRejectedId === undefined
+    ) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ error: "Required timesheet statuses are not configured" });
+    }
 
     // ─── MANAGER ACTION ───────────────────────────────────────────────────────
     if (userRole === "MANAGER") {
@@ -553,8 +570,8 @@ export const approveRejectWeek = async (req, res) => {
       const agg = await client.query(
         `
         SELECT
-          COUNT(*) FILTER (WHERE ts.name IN ('Manager_Approved','Admin_Approved')) AS approved_count,
-          COUNT(*) FILTER (WHERE ts.name IN ('Manager_Rejected','Admin_Rejected')) AS rejected_count,
+          COUNT(*) FILTER (WHERE ts.name IN ('Manager_Approved','Admin_Approved','Approved')) AS approved_count,
+          COUNT(*) FILTER (WHERE ts.name IN ('Manager_Rejected','Admin_Rejected','Rejected')) AS rejected_count,
           COUNT(*) AS total_count
         FROM daily_timesheet_entries d
         JOIN timesheet_status ts ON ts.id = d.status
@@ -610,7 +627,7 @@ export const approveRejectWeek = async (req, res) => {
         action === "approve" ? adminApprovedId : adminRejectedId;
 
       // Only act on entries that are NOT yet Manager_Approved
-      const adminEligibleIds = [submittedStatusId, managerRejectedId];
+      const adminEligibleIds = [...new Set([submittedStatusId, managerRejectedId])];
 
       const updateResult = await client.query(
         `
@@ -653,8 +670,8 @@ export const approveRejectWeek = async (req, res) => {
       const agg = await client.query(
         `
         SELECT
-          COUNT(*) FILTER (WHERE ts.name IN ('Manager_Approved','Admin_Approved')) AS approved_count,
-          COUNT(*) FILTER (WHERE ts.name IN ('Manager_Rejected','Admin_Rejected')) AS rejected_count,
+          COUNT(*) FILTER (WHERE ts.name IN ('Manager_Approved','Admin_Approved','Approved')) AS approved_count,
+          COUNT(*) FILTER (WHERE ts.name IN ('Manager_Rejected','Admin_Rejected','Rejected')) AS rejected_count,
           COUNT(*) AS total_count
         FROM daily_timesheet_entries d
         JOIN timesheet_status ts ON ts.id = d.status
@@ -708,6 +725,10 @@ export const approveRejectWeek = async (req, res) => {
 // GET PENDING APPROVALS
 // ─────────────────────────────────────────────
 export const getPendingApprovals = async (req, res) => {
+  if (isDbCoolingDown()) {
+    return res.json({ pendingApprovals: [], fallback: true });
+  }
+
   try {
     const { id: userId, role } = req.user;
     const statusFilter = req.query.status;
@@ -725,13 +746,15 @@ export const getPendingApprovals = async (req, res) => {
       // Manager only ever sees entries awaiting their approval
       entryStatusNames = ["Submitted"];
     } else {
-      // Admin sees all non-Draft entry statuses
+      // Admin sees all non-Draft entry statuses (supporting both granular and coarse schemas)
       entryStatusNames = [
         "Submitted",
         "Manager_Approved",
         "Manager_Rejected",
         "Admin_Approved",
         "Admin_Rejected",
+        "Approved",
+        "Rejected",
       ];
     }
 
@@ -776,16 +799,16 @@ export const getPendingApprovals = async (req, res) => {
         -- ── Computed overall status ──────────────────────────────────────────
         -- Derived purely from individual entry statuses; never stored as-is.
         CASE
-          WHEN COUNT(*) FILTER (WHERE ts.name IN ('Manager_Approved','Admin_Approved'))
+          WHEN COUNT(*) FILTER (WHERE ts.name IN ('Manager_Approved','Admin_Approved','Approved'))
                = COUNT(*)
             THEN 'Approved'
-          WHEN COUNT(*) FILTER (WHERE ts.name IN ('Manager_Rejected','Admin_Rejected'))
+          WHEN COUNT(*) FILTER (WHERE ts.name IN ('Manager_Rejected','Admin_Rejected','Rejected'))
                = COUNT(*)
             THEN 'Rejected'
-          WHEN COUNT(*) FILTER (WHERE ts.name IN ('Manager_Approved','Admin_Approved'))
+          WHEN COUNT(*) FILTER (WHERE ts.name IN ('Manager_Approved','Admin_Approved','Approved'))
                > 0
             THEN 'Partially_Approved'
-          WHEN COUNT(*) FILTER (WHERE ts.name IN ('Manager_Rejected','Admin_Rejected'))
+          WHEN COUNT(*) FILTER (WHERE ts.name IN ('Manager_Rejected','Admin_Rejected','Rejected'))
                > 0
             THEN 'Partially_Rejected'
           ELSE 'Submitted'
@@ -793,8 +816,8 @@ export const getPendingApprovals = async (req, res) => {
 
         -- ── Admin action eligibility ─────────────────────────────────────────
         -- TRUE when there is at least one entry an admin can still act on
-        -- (Submitted or Manager_Rejected — never Manager_Approved)
-        (COUNT(*) FILTER (WHERE ts.name IN ('Submitted','Manager_Rejected')) > 0)
+        -- (Submitted or rejected — never finalized Approved)
+        (COUNT(*) FILTER (WHERE ts.name IN ('Submitted','Manager_Rejected','Rejected')) > 0)
           AS has_actionable_entries,
 
         -- ── Per-entry drill-down ─────────────────────────────────────────────
@@ -817,7 +840,7 @@ export const getPendingApprovals = async (req, res) => {
             'managerId',          d.manager_id,
             'entryStatus',        ts.name,
             'isOwn',              ${isOwnExpr},
-            'isActionable',       (ts.name IN ('Submitted','Manager_Rejected')),
+            'isActionable',       (ts.name IN ('Submitted','Manager_Rejected','Rejected')),
             'approvedAt',         d.approved_at,
             'approvedByName',     approver.first_name || ' ' || approver.last_name,
             'rejectedAt',         d.rejected_at,
@@ -891,8 +914,9 @@ export const getPendingApprovals = async (req, res) => {
 
     res.json({ pendingApprovals: rows });
   } catch (e) {
-    console.error("Fetch pending error:", e);
-    res.status(500).json({ error: "Fetch failed", details: e.message });
+    markDbFailure(e);
+    console.warn("[Timesheet] getPendingApprovals fallback:", e.message);
+    res.json({ pendingApprovals: [], fallback: true });
   }
 };
 
