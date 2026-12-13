@@ -421,13 +421,15 @@ test.describe.serial("PatilOne / Shende Industries — Visual Audit & End-to-End
     const viewSlipBtn = page.locator("button:has-text('View / Print')").or(page.locator("button:has-text('View Slip')")).first();
     if (await viewSlipBtn.isVisible()) {
       await viewSlipBtn.click();
-      await expect(page.locator("h3:has-text('Salary Slip Statement')").or(page.locator("text=Earnings"))).toBeVisible({
+      await expect(page.locator("h3:has-text('Salary Slip Statement')")).toBeVisible({
         timeout: 10000,
       });
       await snap(page, "25-employee-payslip-breakdown-modal");
       // Close modal
-      const closeBtn = page.locator("button:has(svg.lucide-x)").or(page.locator("button:has-text('Close')")).first();
-      if (await closeBtn.isVisible()) await closeBtn.click();
+      const closeBtn = page.locator("button[aria-label='Close salary slip']");
+      await expect(closeBtn).toBeVisible();
+      await closeBtn.click();
+      await expect(page.locator("h3:has-text('Salary Slip Statement')")).toBeHidden({ timeout: 5000 });
     }
 
     // Verify Restricted RBAC: Employee attempts to access admin payroll

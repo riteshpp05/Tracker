@@ -1,57 +1,101 @@
 // Frontend/src/components/payroll/PayslipModal.jsx
 import React, { useRef, useEffect } from "react";
-import { X, Printer, Download, Building2, UserCheck, ShieldCheck } from "lucide-react";
+import { createPortal } from "react-dom";
+import { X, Printer, Building2 } from "lucide-react";
+
+const MONTH_NAMES = [
+  "", "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December"
+];
 
 export const PayslipModal = ({ isOpen, onClose, slipData }) => {
   const printRef = useRef(null);
+  const cardRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
-  if (!isOpen || !slipData) return null;
+  const slip = slipData?.slip || (slipData?.slip_number ? slipData : null);
+  const active = Boolean(isOpen && slip);
 
-  const { slip, earnings = [], deductions = [], employerContributions = [] } = slipData;
+  // All hooks must run unconditionally on every render (React Rules of Hooks)
+  useEffect(() => {
+    if (!active) return;
+
+    const previouslyFocused = document.activeElement;
+    document.body.classList.add("payslip-modal-open");
+    cardRef.current?.focus({ preventScroll: true });
+
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") onCloseRef.current?.();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.body.classList.remove("payslip-modal-open");
+      window.removeEventListener("keydown", handleKeyDown);
+      if (previouslyFocused instanceof HTMLElement && previouslyFocused.isConnected) {
+        previouslyFocused.focus({ preventScroll: true });
+      }
+    };
+  }, [active]);
+
+  if (!active || typeof document === "undefined") return null;
+
+  const { earnings = [], deductions = [], employerContributions = [] } = slipData || {};
 
   const handlePrint = () => {
     window.print();
   };
 
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === "Escape") onClose();
-    };
-    if (isOpen) {
-      window.addEventListener("keydown", handleKeyDown);
-      return () => window.removeEventListener("keydown", handleKeyDown);
-    }
-  }, [isOpen, onClose]);
+  const formatMoney = (val) => {
+    const num = Number(val);
+    return (Number.isFinite(num) ? num : 0).toLocaleString("en-IN", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+  };
 
-  const monthNames = [
-    "", "January", "February", "March", "April", "May", "June",
-    "July", "August", "September", "October", "November", "December"
-  ];
+  const monthLabel = MONTH_NAMES[Number(slip.month)] || "";
+  const rawEmployerCost =
+    Number(slip.gross_pay || 0) +
+    employerContributions.reduce((s, i) => s + Number(i.amount || 0), 0);
+  const totalEmployerCost = Number.isFinite(rawEmployerCost) ? rawEmployerCost : 0;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overflow-y-auto"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="payslip-modal-title"
+      className="payslip-modal-backdrop fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-hidden overscroll-contain"
       data-lenis-prevent="true"
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) onCloseRef.current?.();
       }}
     >
-      <div className="relative w-full max-w-4xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-8">
-        {/* Modal Controls Header (Hidden in Print) - Sticky so always accessible */}
-        <div className="sticky top-0 z-20 flex items-center justify-between px-6 py-4 bg-slate-900 text-white print:hidden shadow-sm">
+      <div
+        ref={cardRef}
+        tabIndex={-1}
+        className="payslip-modal-card relative w-full max-w-4xl max-h-[90vh] bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden outline-none"
+        data-lenis-prevent="true"
+      >
+        {/* Modal Controls Header (Hidden in Print) - Pinned at top of modal */}
+        <div className="shrink-0 z-20 flex items-center justify-between px-6 py-4 bg-slate-900 text-white print:hidden shadow-sm">
           <div className="flex items-center gap-3">
             <div className="p-2 bg-violet-600 rounded-lg text-white">
               <Building2 className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-semibold text-base leading-tight">Salary Slip Statement</h3>
+              <h3 id="payslip-modal-title" className="font-semibold text-base leading-tight">
+                Salary Slip Statement
+              </h3>
               <p className="text-xs text-slate-300">
-                {monthNames[slip.month]} {slip.year} — {slip.slip_number}
+                {monthLabel} {slip.year} — {slip.slip_number}
               </p>
             </div>
           </div>
           <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={handlePrint}
               className="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-medium transition cursor-pointer"
             >
@@ -59,7 +103,9 @@ export const PayslipModal = ({ isOpen, onClose, slipData }) => {
               <span>Print / Save PDF</span>
             </button>
             <button
-              onClick={onClose}
+              type="button"
+              onClick={() => onClose?.()}
+              aria-label="Close salary slip"
               className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-white/10 transition cursor-pointer"
             >
               <X className="w-5 h-5" />
@@ -68,7 +114,11 @@ export const PayslipModal = ({ isOpen, onClose, slipData }) => {
         </div>
 
         {/* Printable Payslip Document Container */}
-        <div ref={printRef} className="p-8 print:p-6 bg-white text-slate-900 font-sans print:text-black">
+        <div
+          ref={printRef}
+          data-lenis-prevent="true"
+          className="payslip-modal-scroll flex-1 min-h-0 overflow-y-auto overscroll-contain p-8 print:p-6 bg-white text-slate-900 font-sans print:text-black"
+        >
           {/* Company Branding & Letterhead */}
           <div className="border-b-2 border-slate-900 pb-6 mb-6">
             <div className="flex justify-between items-start">
@@ -90,7 +140,7 @@ export const PayslipModal = ({ isOpen, onClose, slipData }) => {
                   Payslip
                 </span>
                 <p className="text-sm font-semibold text-slate-900">
-                  {monthNames[slip.month]} {slip.year}
+                  {monthLabel} {slip.year}
                 </p>
                 <p className="text-[11px] text-slate-500 font-mono mt-0.5">
                   Ref: {slip.slip_number}
@@ -104,7 +154,7 @@ export const PayslipModal = ({ isOpen, onClose, slipData }) => {
             <div className="grid grid-cols-2 md:grid-cols-4 gap-y-3 gap-x-4">
               <div>
                 <span className="text-[10px] text-slate-500 uppercase tracking-wider block font-semibold">Employee ID</span>
-                <span className="font-bold text-slate-900 font-mono">{slip.employee_code}</span>
+                <span className="font-bold text-slate-900 font-mono">{slip.employee_code || "N/A"}</span>
               </div>
               <div>
                 <span className="text-[10px] text-slate-500 uppercase tracking-wider block font-semibold">Legal Name</span>
@@ -146,12 +196,14 @@ export const PayslipModal = ({ isOpen, onClose, slipData }) => {
               </div>
               <div>
                 <span className="text-[10px] text-slate-500 uppercase tracking-wider block font-semibold">Total Days / Paid Days</span>
-                <span className="font-medium text-slate-800">{slip.total_working_days} / {slip.payment_days} Days</span>
+                <span className="font-medium text-slate-800">
+                  {Number(slip.total_working_days || 0)} / {Number(slip.payment_days || 0)} Days
+                </span>
               </div>
               <div>
                 <span className="text-[10px] text-slate-500 uppercase tracking-wider block font-semibold">Loss of Pay (LOP)</span>
                 <span className={`font-semibold ${Number(slip.lwp_days) > 0 ? "text-rose-600" : "text-emerald-600"}`}>
-                  {slip.lwp_days || 0} Days
+                  {Number(slip.lwp_days || 0)} Days
                 </span>
               </div>
               <div>
@@ -172,24 +224,28 @@ export const PayslipModal = ({ isOpen, onClose, slipData }) => {
                 <span className="text-[10px] text-slate-500 uppercase font-semibold">Amount (INR)</span>
               </div>
               <div className="divide-y divide-slate-100 min-h-[160px]">
-                {earnings.map((item, idx) => (
-                  <div key={idx} className="flex justify-between items-center px-4 py-2 text-xs">
-                    <div>
-                      <span className="font-medium text-slate-800 block">{item.component_name}</span>
-                      {item.description && (
-                        <span className="text-[10px] text-slate-400 block">{item.description}</span>
-                      )}
+                {earnings.length === 0 ? (
+                  <div className="px-4 py-6 text-xs text-slate-400 text-center">No earnings recorded for this period.</div>
+                ) : (
+                  earnings.map((item, idx) => (
+                    <div key={idx} className="flex justify-between items-center px-4 py-2 text-xs">
+                      <div>
+                        <span className="font-medium text-slate-800 block">{item.component_name || item.name}</span>
+                        {(item.description || item.notes) && (
+                          <span className="text-[10px] text-slate-400 block">{item.description || item.notes}</span>
+                        )}
+                      </div>
+                      <span className="font-mono font-semibold text-slate-900 tabular-nums">
+                        ₹{formatMoney(item.amount)}
+                      </span>
                     </div>
-                    <span className="font-mono font-semibold text-slate-900 tabular-nums">
-                      ₹{Number(item.amount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
-                    </span>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
               <div className="bg-slate-50 px-4 py-2.5 border-t border-slate-200 flex justify-between items-center text-xs font-bold text-slate-900">
                 <span>Total Gross Earnings (A)</span>
                 <span className="font-mono text-emerald-700 text-sm tabular-nums">
-                  ₹{Number(slip.gross_pay).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                  ₹{formatMoney(slip.gross_pay)}
                 </span>
               </div>
             </div>
@@ -201,24 +257,28 @@ export const PayslipModal = ({ isOpen, onClose, slipData }) => {
                 <span className="text-[10px] text-slate-500 uppercase font-semibold">Amount (INR)</span>
               </div>
               <div className="divide-y divide-slate-100 min-h-[160px]">
-                {deductions.map((item, idx) => (
-                  <div key={idx} className="flex justify-between items-center px-4 py-2 text-xs">
-                    <div>
-                      <span className="font-medium text-slate-800 block">{item.component_name}</span>
-                      {item.description && (
-                        <span className="text-[10px] text-slate-400 block">{item.description}</span>
-                      )}
+                {deductions.length === 0 ? (
+                  <div className="px-4 py-6 text-xs text-slate-400 text-center">No deductions for this period.</div>
+                ) : (
+                  deductions.map((item, idx) => (
+                    <div key={idx} className="flex justify-between items-center px-4 py-2 text-xs">
+                      <div>
+                        <span className="font-medium text-slate-800 block">{item.component_name || item.name}</span>
+                        {(item.description || item.notes) && (
+                          <span className="text-[10px] text-slate-400 block">{item.description || item.notes}</span>
+                        )}
+                      </div>
+                      <span className="font-mono font-semibold text-rose-600 tabular-nums">
+                        ₹{formatMoney(item.amount)}
+                      </span>
                     </div>
-                    <span className="font-mono font-semibold text-rose-600 tabular-nums">
-                      ₹{Number(item.amount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
-                    </span>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
               <div className="bg-slate-50 px-4 py-2.5 border-t border-slate-200 flex justify-between items-center text-xs font-bold text-slate-900">
                 <span>Total Deductions (B)</span>
                 <span className="font-mono text-rose-600 text-sm tabular-nums">
-                  ₹{Number(slip.total_deductions).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                  ₹{formatMoney(slip.total_deductions)}
                 </span>
               </div>
             </div>
@@ -237,7 +297,7 @@ export const PayslipModal = ({ isOpen, onClose, slipData }) => {
               </div>
               <div className="text-right">
                 <span className="text-2xl font-extrabold text-violet-950 font-mono tabular-nums">
-                  ₹{Number(slip.rounded_net_pay).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                  ₹{formatMoney(slip.rounded_net_pay)}
                 </span>
               </div>
             </div>
@@ -252,16 +312,16 @@ export const PayslipModal = ({ isOpen, onClose, slipData }) => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {employerContributions.map((item, idx) => (
                   <div key={idx} className="flex justify-between items-center bg-white p-2 rounded-lg border border-slate-200">
-                    <span className="text-slate-600">{item.component_name}</span>
+                    <span className="text-slate-600">{item.component_name || item.name}</span>
                     <span className="font-mono font-medium text-slate-800">
-                      ₹{Number(item.amount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                      ₹{formatMoney(item.amount)}
                     </span>
                   </div>
                 ))}
               </div>
               <div className="mt-2.5 pt-2 border-t border-slate-200/60 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-[10px] text-slate-500 font-mono">
                 <span>PF Wage Ceiling: ₹25,000 / ₹15,000 Configurable | EPS-95 Statutory Wage Ceiling: ₹15,000</span>
-                <span className="font-semibold text-slate-700">Total Employer CTC Burden: ₹{(Number(slip.gross_pay) + employerContributions.reduce((s, i) => s + Number(i.amount || 0), 0)).toLocaleString("en-IN")}</span>
+                <span className="font-semibold text-slate-700">Total Employer CTC Burden: ₹{totalEmployerCost.toLocaleString("en-IN")}</span>
               </div>
             </div>
           )}
@@ -284,6 +344,7 @@ export const PayslipModal = ({ isOpen, onClose, slipData }) => {
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

@@ -897,6 +897,82 @@ class PayrollController {
   // 4. PAYSLIP DETAIL & BANK PAYMENT FILE EXPORT
   // ==============================================================
 
+  _parseJsonSafe(raw) {
+    if (!raw) return {};
+    if (typeof raw !== "string") return raw;
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return {};
+    }
+  }
+
+  _resolveMockSlipPayload(id, reqUser) {
+    const isRunFallbackId = typeof id === "string" && id.startsWith("slip-PR-");
+    const isEmployee = reqUser?.role === "EMPLOYEE";
+
+    const fallbackMatch = isRunFallbackId
+      ? MOCK_PAYROLL.slips.find(
+          (s) => s.employee_id === reqUser?.id || s.employee_code === reqUser?.employeeCode
+        )
+      : MOCK_PAYROLL.slips.find((s) => s.id === id || s.employee_code === id);
+
+    // Enforce horizontal IDOR isolation even in demo/fallback mode
+    if (fallbackMatch && isEmployee && fallbackMatch.employee_id !== reqUser?.id) {
+      return { forbidden: true };
+    }
+
+    if (!fallbackMatch) {
+      if (isEmployee && !isRunFallbackId) {
+        return { forbidden: true };
+      }
+      const baseSample = MOCK_PAYROLL.sampleSlipData;
+      if (isEmployee) {
+        return {
+          ...baseSample,
+          slip: applyBankMasking(
+            {
+              ...baseSample.slip,
+              id,
+              employee_id: reqUser?.id,
+              employee_code: reqUser?.employeeCode || "EMP",
+              first_name: reqUser?.email?.split("@")[0] || "Employee",
+              last_name: "",
+            },
+            reqUser
+          ),
+        };
+      }
+      return baseSample;
+    }
+
+    const snap = this._parseJsonSafe(fallbackMatch.calculation_snapshot);
+    const runMatch = isRunFallbackId
+      ? MOCK_PAYROLL.runs.find((r) => `slip-${r.run_code}` === id)
+      : null;
+
+    const slip = runMatch
+      ? {
+          ...fallbackMatch,
+          id,
+          month: runMatch.month,
+          year: runMatch.year,
+          slip_number: `SLIP/${runMatch.year}/${String(runMatch.month).padStart(2, "0")}/${fallbackMatch.employee_code}`,
+          status: runMatch.status,
+        }
+      : fallbackMatch;
+
+    return {
+      slip: applyBankMasking(slip, reqUser),
+      earnings: (snap.earnings || []).map((e) => ({ component_name: e.componentName || e.name, amount: e.amount, description: e.notes || e.description })),
+      deductions: (snap.deductions || []).map((d) => ({ component_name: d.componentName || d.name, amount: d.amount, description: d.notes || d.description })),
+      employerContributions: [
+        { component_name: "Provident Fund (Employer)", amount: snap.statutoryDetails?.epf?.totalEmployerPf || 0 },
+        { component_name: "Gratuity Provision", amount: Math.round(Number(fallbackMatch.gross_pay || 0) * 0.5 * 0.0481) },
+      ],
+    };
+  }
+
   async getSalarySlip(req, res) {
     try {
       const { id } = req.params;
@@ -912,23 +988,15 @@ class PayrollController {
       );
 
       if (slipRes.rows.length === 0) {
-        const fallbackMatch = MOCK_PAYROLL.slips.find(s => s.id === id || s.employee_code === id);
-        if (fallbackMatch) {
-          const snap = JSON.parse(fallbackMatch.calculation_snapshot);
-          return res.json({
-            success: true,
-            data: {
-              slip: fallbackMatch,
-              earnings: snap.earnings.map(e => ({ component_name: e.name, amount: e.amount })),
-              deductions: snap.deductions.map(d => ({ component_name: d.name, amount: d.amount })),
-              employerContributions: [
-                { component_name: "Provident Fund (Employer)", amount: snap.statutoryDetails.epf.totalEmployerPf },
-                { component_name: "Gratuity Provision", amount: Math.round(fallbackMatch.gross_pay * 0.5 * 0.0481) },
-              ],
-            },
-          });
+        const isMockSlipId = typeof id === "string" && (id.startsWith("slip-") || id.startsWith("SH-"));
+        if (!isMockSlipId) {
+          return res.status(404).json({ success: false, error: "Salary slip not found" });
         }
-        return res.json({ success: true, data: MOCK_PAYROLL.sampleSlipData });
+        const payload = this._resolveMockSlipPayload(id, req.user);
+        if (payload.forbidden) {
+          return res.status(403).json({ success: false, error: "Access denied. You can only view your own salary slips." });
+        }
+        return res.json({ success: true, data: payload });
       }
 
       const slip = slipRes.rows[0];
@@ -943,9 +1011,29 @@ class PayrollController {
         [id]
       );
 
-      const earnings = itemsRes.rows.filter((i) => i.type === "EARNING");
-      const deductions = itemsRes.rows.filter((i) => i.type === "DEDUCTION");
-      const employer = itemsRes.rows.filter((i) => i.type === "EMPLOYER_CONTRIBUTION");
+      let earnings = itemsRes.rows.filter((i) => i.type === "EARNING");
+      let deductions = itemsRes.rows.filter((i) => i.type === "DEDUCTION");
+      let employer = itemsRes.rows.filter((i) => i.type === "EMPLOYER_CONTRIBUTION");
+
+      // Fallback to calculation_snapshot if line-item rows were not persisted
+      if (itemsRes.rows.length === 0 && slip.calculation_snapshot) {
+        const snap = this._parseJsonSafe(slip.calculation_snapshot);
+        earnings = (snap.earnings || []).map((e) => ({
+          component_name: e.componentName || e.name,
+          amount: e.amount,
+          description: e.notes || e.description,
+        }));
+        deductions = (snap.deductions || []).map((d) => ({
+          component_name: d.componentName || d.name,
+          amount: d.amount,
+          description: d.notes || d.description,
+        }));
+        employer = (snap.employerBreakdown || []).map((c) => ({
+          component_name: c.componentName || c.name,
+          amount: c.amount,
+          description: c.notes || c.description,
+        }));
+      }
 
       // Apply bank account masking for non-admin/non-HR roles
       const maskedSlip = applyBankMasking(slip, req.user);
@@ -961,23 +1049,11 @@ class PayrollController {
       });
     } catch (err) {
       console.warn("[PayrollController] getSalarySlip fallback:", err.message);
-      const fallbackMatch = MOCK_PAYROLL.slips.find(s => s.id === req.params.id || s.employee_code === req.params.id);
-      if (fallbackMatch) {
-        const snap = JSON.parse(fallbackMatch.calculation_snapshot);
-        return res.json({
-          success: true,
-          data: {
-            slip: fallbackMatch,
-            earnings: snap.earnings.map(e => ({ component_name: e.name, amount: e.amount })),
-            deductions: snap.deductions.map(d => ({ component_name: d.name, amount: d.amount })),
-            employerContributions: [
-              { component_name: "Provident Fund (Employer)", amount: snap.statutoryDetails.epf.totalEmployerPf },
-              { component_name: "Gratuity Provision", amount: Math.round(fallbackMatch.gross_pay * 0.5 * 0.0481) },
-            ],
-          },
-        });
+      const payload = this._resolveMockSlipPayload(req.params.id, req.user);
+      if (payload.forbidden) {
+        return res.status(403).json({ success: false, error: "Access denied. You can only view your own salary slips." });
       }
-      res.json({ success: true, data: MOCK_PAYROLL.sampleSlipData });
+      res.json({ success: true, data: payload });
     }
   }
 

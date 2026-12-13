@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import Lenis from "lenis";
-import { AnimatePresence, motion } from "framer-motion";
 import { useAuth } from "../hooks/useAuth";
 import { NotificationPopover } from "./common/NotificationPopover";
+import { ErrorBoundary } from "./common/ErrorBoundary";
 import {
   LayoutDashboard,
   Clock,
@@ -53,26 +53,40 @@ export const Layout = ({ children }) => {
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 1024);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const mainRef = useRef(null);
+  const contentRef = useRef(null);
+  const lenisRef = useRef(null);
+  const userMenuRef = useRef(null);
 
-  // Lenis smooth scroll on main content area (per Lenis rules)
+  // Lenis smooth scroll on main content area with stable wrapper/content refs and clean RAF teardown
   useEffect(() => {
-    const wrapper = document.querySelector(".main-scroll-area");
-    if (!wrapper) return;
+    const wrapper = mainRef.current;
+    const content = contentRef.current;
+    if (!wrapper || !content) return;
+
     const lenis = new Lenis({
       wrapper,
-      content: wrapper.firstElementChild || wrapper,
+      content,
       lerp: 0.1,
       duration: 1.1,
       smoothWheel: true,
     });
+    lenisRef.current = lenis;
+
+    let rafId = 0;
+    let isDestroyed = false;
     function raf(time) {
+      if (isDestroyed) return;
       lenis.raf(time);
-      requestAnimationFrame(raf);
+      rafId = requestAnimationFrame(raf);
     }
-    const rafId = requestAnimationFrame(raf);
+    rafId = requestAnimationFrame(raf);
+
     return () => {
-      lenis.destroy();
+      isDestroyed = true;
       cancelAnimationFrame(rafId);
+      lenis.destroy();
+      lenisRef.current = null;
     };
   }, []);
 
@@ -82,9 +96,46 @@ export const Layout = ({ children }) => {
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
+  // Reset scroll, menus, and defensive body locks on every route change (including browser Back)
   useEffect(() => {
     if (window.innerWidth < 1024) setSidebarOpen(false);
+    setUserMenuOpen(false);
+    document.body.classList.remove("payslip-modal-open");
+
+    if (lenisRef.current) {
+      lenisRef.current.start();
+      lenisRef.current.scrollTo(0, { immediate: true });
+      lenisRef.current.resize();
+    } else if (mainRef.current) {
+      mainRef.current.scrollTop = 0;
+    }
+
+    const cleanupFrame = requestAnimationFrame(() => {
+      if (!document.querySelector('[role="dialog"], [role="alertdialog"]')) {
+        document.body.style.pointerEvents = "";
+        document.body.removeAttribute("data-scroll-locked");
+      }
+    });
+    return () => cancelAnimationFrame(cleanupFrame);
   }, [location.pathname]);
+
+  useEffect(() => {
+    if (!userMenuOpen) return;
+    const handlePointerDown = (e) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target)) {
+        setUserMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") setUserMenuOpen(false);
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [userMenuOpen]);
 
   const handleLogout = async () => {
     await logout();
@@ -351,7 +402,7 @@ export const Layout = ({ children }) => {
             Platform
           </p>
           <Link
-            to="/"
+            to="/home"
             className="flex items-center justify-between px-3 py-2 text-[12px] font-medium text-[#667085] hover:text-[#172033] hover:bg-[#F7F8FA] rounded-xl transition-colors"
           >
             <span className="flex items-center gap-2">
@@ -396,7 +447,7 @@ export const Layout = ({ children }) => {
           <div className="flex items-center gap-2">
             <NotificationPopover />
 
-            <div className="relative">
+            <div className="relative" ref={userMenuRef}>
               <button
                 onClick={() => setUserMenuOpen(!userMenuOpen)}
                 className="flex items-center gap-2 pl-2 pr-2.5 py-1.5 rounded-lg hover:bg-[#F7F8FA] border border-transparent hover:border-[#E5E7EB] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6558D9]"
@@ -477,19 +528,14 @@ export const Layout = ({ children }) => {
         </header>
 
         {/* Scrollable content */}
-        <main className="flex-1 min-w-0 overflow-x-hidden overflow-y-auto main-scroll-area">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={location.pathname}
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.15, ease: "easeOut" }}
-              className="h-full"
-            >
-              {children}
-            </motion.div>
-          </AnimatePresence>
+        <main ref={mainRef} className="flex-1 min-w-0 overflow-x-hidden overflow-y-auto main-scroll-area">
+          <div ref={contentRef} className="min-h-full">
+            <ErrorBoundary resetKey={location.pathname}>
+              <div key={location.pathname} className="min-h-full animate-[fadeIn_0.15s_ease-out]">
+                {children}
+              </div>
+            </ErrorBoundary>
+          </div>
         </main>
       </div>
     </div>

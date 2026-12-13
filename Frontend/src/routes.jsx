@@ -184,8 +184,8 @@ function SmartRedirect({ section }) {
 }
 
 function RootPortalRedirect() {
-  const { user, loading } = useAuth();
-  if (loading) return null;
+  const { user, isLoading } = useAuth();
+  if (isLoading) return null;
   if (!user) return <Navigate to="/login" replace />;
   return <Navigate to={getDashboardPath(user.role)} replace />;
 }

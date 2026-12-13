@@ -41,6 +41,7 @@ export const MonthlyPayrollPage = () => {
   // Payslip Modal State
   const [selectedSlipData, setSelectedSlipData] = useState(null);
   const [isPayslipOpen, setIsPayslipOpen] = useState(false);
+  const [fetchingSlipId, setFetchingSlipId] = useState(null);
 
   const monthNames = [
     "", "January", "February", "March", "April", "May", "June",
@@ -184,13 +185,24 @@ export const MonthlyPayrollPage = () => {
   };
 
   const handleViewPayslip = async (slipId) => {
+    setFetchingSlipId(slipId);
     try {
       const res = await payrollService.getSalarySlip(slipId);
+      if (!res?.data?.slip) {
+        throw new Error("Payslip details are unavailable");
+      }
       setSelectedSlipData(res.data);
       setIsPayslipOpen(true);
     } catch (err) {
-      toast.error("Failed to load payslip details");
+      toast.error(err.response?.data?.error || err.message || "Failed to load payslip details");
+    } finally {
+      setFetchingSlipId(null);
     }
+  };
+
+  const handleClosePayslip = () => {
+    setIsPayslipOpen(false);
+    setSelectedSlipData(null);
   };
 
   const steps = [
@@ -526,11 +538,13 @@ export const MonthlyPayrollPage = () => {
                       </td>
                       <td className="px-6 py-3.5 text-right">
                         <button
+                          type="button"
                           onClick={() => handleViewPayslip(slip.id)}
-                          className="flex items-center gap-1 text-xs font-semibold text-[#6558D9] hover:underline ml-auto cursor-pointer"
+                          disabled={fetchingSlipId === slip.id}
+                          className="flex items-center gap-1 text-xs font-semibold text-[#6558D9] hover:underline ml-auto cursor-pointer disabled:opacity-50"
                         >
                           <Eye className="w-3.5 h-3.5" />
-                          <span>Payslip</span>
+                          <span>{fetchingSlipId === slip.id ? "Opening..." : "Payslip"}</span>
                         </button>
                       </td>
                     </tr>
@@ -545,7 +559,7 @@ export const MonthlyPayrollPage = () => {
       {/* Payslip View Modal */}
       <PayslipModal
         isOpen={isPayslipOpen}
-        onClose={() => setIsPayslipOpen(false)}
+        onClose={handleClosePayslip}
         slipData={selectedSlipData}
       />
     </div>

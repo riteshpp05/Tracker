@@ -198,3 +198,38 @@ a:focus-visible {
   outline: 2px solid #6558d9;
   outline-offset: 2px;
 }
+
+/* ===================================================
+   PAYSLIP PRINT SUPPORT
+   =================================================== */
+@media print {
+  body.payslip-modal-open #root {
+    display: none !important;
+  }
+
+  body.payslip-modal-open .payslip-modal-backdrop {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    overflow: visible !important;
+    background: transparent !important;
+    padding: 0 !important;
+  }
+
+  body.payslip-modal-open .payslip-modal-card {
+    display: block !important;
+    max-height: none !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    max-width: none !important;
+    width: 100% !important;
+    margin: 0 !important;
+  }
+
+  body.payslip-modal-open .payslip-modal-scroll {
+    overflow: visible !important;
+    max-height: none !important;
+  }
+}

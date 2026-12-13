@@ -53,14 +53,22 @@ export const EmployeePayslipsPage = () => {
     setFetchingSlipId(slipId);
     try {
       const res = await payrollService.getSalarySlip(slipId);
+      if (!res?.data?.slip) {
+        throw new Error("Salary slip details are unavailable");
+      }
       setSelectedSlipData(res.data);
       setIsPayslipOpen(true);
     } catch (err) {
       console.error("Failed to fetch slip details:", err);
-      toast.error(err.response?.data?.error || "Failed to load salary slip details");
+      toast.error(err.response?.data?.error || err.message || "Failed to load salary slip details");
     } finally {
       setFetchingSlipId(null);
     }
+  };
+
+  const handleCloseSlip = () => {
+    setIsPayslipOpen(false);
+    setSelectedSlipData(null);
   };
 
   const latestSlip = slips.length > 0 ? slips[0] : null;
@@ -236,7 +244,7 @@ export const EmployeePayslipsPage = () => {
       {/* Salary Slip Modal */}
       <PayslipModal
         isOpen={isPayslipOpen}
-        onClose={() => setIsPayslipOpen(false)}
+        onClose={handleCloseSlip}
         slipData={selectedSlipData}
       />
     </div>
