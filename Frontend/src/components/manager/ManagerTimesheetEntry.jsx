@@ -450,7 +450,7 @@ export function ManagerTimesheetEntry() {
     });
 
     entries.forEach((e) => {
-      if (dailyTotals.hasOwnProperty(e.entry_date)) {
+      if (Object.prototype.hasOwnProperty.call(dailyTotals, e.entry_date)) {
         dailyTotals[e.entry_date] += Number(e.total_hours || 0);
       }
     });

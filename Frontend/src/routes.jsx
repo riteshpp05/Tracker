@@ -1,77 +1,87 @@
 // src/routes.jsx
-import React from "react";
+import React, { Suspense, lazy } from "react";
 import { Routes, Route, Navigate, Outlet, useLocation } from "react-router-dom";
 import Layout from "./components/Layout";
 import { Login } from "./components/Login";
+import { PublicLayout } from "./components/public/PublicLayout";
+import { useAuth } from "./hooks/useAuth";
+
+const lazyNamed = (loader, exportName) =>
+  lazy(() => loader().then((mod) => ({ default: mod[exportName] })));
 
 // Public Website Components
-import { PublicLayout } from "./components/public/PublicLayout";
-import { HomePage } from "./components/public/HomePage";
-import { AboutPage } from "./components/public/AboutPage";
-import { ServicesPage } from "./components/public/ServicesPage";
-import { CareersPage } from "./components/public/CareersPage";
-import { JobDetailPage } from "./components/public/JobDetailPage";
-import { ContactPage } from "./components/public/ContactPage";
-import { PrivacyTermsPage } from "./components/public/PrivacyTermsPage";
+const HomePage = lazyNamed(() => import("./components/public/HomePage"), "HomePage");
+const CareersPage = lazyNamed(() => import("./components/public/CareersPage"), "CareersPage");
+const JobDetailPage = lazyNamed(() => import("./components/public/JobDetailPage"), "JobDetailPage");
+const PrivacyTermsPage = lazyNamed(() => import("./components/public/PrivacyTermsPage"), "PrivacyTermsPage");
 
 // Dashboards
-import AdminDashboard from "./components/dashboards/AdminDashboard";
-import { ManagerDashboard } from "./components/dashboards/ManagerDashboard";
-import { EmployeeDashboard } from "./components/dashboards/EmployeeDashboard";
-import { HRDashboard } from "./components/dashboards/HRDashboard";
+const AdminDashboard = lazy(() => import("./components/dashboards/AdminDashboard"));
+const ManagerDashboard = lazyNamed(() => import("./components/dashboards/ManagerDashboard"), "ManagerDashboard");
+const EmployeeDashboard = lazyNamed(() => import("./components/dashboards/EmployeeDashboard"), "EmployeeDashboard");
+const HRDashboard = lazyNamed(() => import("./components/dashboards/HRDashboard"), "HRDashboard");
 
 // Admin Management Components
-import { UserManagement } from "./components/admin/UserManagement";
-import { ClientManagement } from "./components/admin/ClientManagement";
-import { ProjectManagement } from "./components/admin/ProjectManagement";
-import { AdminTicketManagement } from "./components/admin/AdminTicketManagement";
-import { TaskManagement } from "./components/admin/TaskManagement";
-import TicketAssignmentPage from "./components/admin/TicketAssignmentPage";
-import { AdminTimesheetApproval } from "./components/admin/AdminTimesheetApproval";
-import { AdminReports } from "./components/admin/AdminReports";
-import { SystemSettings } from "./components/admin/SystemSettings";
-import AuditLogsPage from "./components/admin/AuditLogsPage";
+const UserManagement = lazyNamed(() => import("./components/admin/UserManagement"), "UserManagement");
+const ClientManagement = lazyNamed(() => import("./components/admin/ClientManagement"), "ClientManagement");
+const ProjectManagement = lazyNamed(() => import("./components/admin/ProjectManagement"), "ProjectManagement");
+const AdminTicketManagement = lazyNamed(() => import("./components/admin/AdminTicketManagement"), "AdminTicketManagement");
+const TaskManagement = lazyNamed(() => import("./components/admin/TaskManagement"), "TaskManagement");
+const TicketAssignmentPage = lazy(() => import("./components/admin/TicketAssignmentPage"));
+const AdminTimesheetApproval = lazyNamed(() => import("./components/admin/AdminTimesheetApproval"), "AdminTimesheetApproval");
+const AdminReports = lazyNamed(() => import("./components/admin/AdminReports"), "AdminReports");
+const SystemSettings = lazyNamed(() => import("./components/admin/SystemSettings"), "SystemSettings");
+const AuditLogsPage = lazy(() => import("./components/admin/AuditLogsPage"));
 
 // HR Components
-import HRRecruitmentPage from "./components/hr/HRRecruitmentPage";
+const HRRecruitmentPage = lazy(() => import("./components/hr/HRRecruitmentPage"));
 
 // Manager Components
-import ManagerTicketManagement from "./components/manager/ManagerTicketManagement";
-import ManagerTicketAssignment from "./components/manager/ManagerTicketAssignment";
-import { ManagerTimesheetEntry } from "./components/manager/ManagerTimesheetEntry";
-import { TimesheetApproval } from "./components/manager/TimesheetApproval";
+const ManagerTicketManagement = lazy(() => import("./components/manager/ManagerTicketManagement"));
+const ManagerTicketAssignment = lazy(() => import("./components/manager/ManagerTicketAssignment"));
+const TimesheetApproval = lazyNamed(() => import("./components/manager/TimesheetApproval"), "TimesheetApproval");
 
 // Employee & Shared Self-Service Components
-import MyTickets from "./components/employee/MyTickets";
-import { EmployeeTimesheetEntry } from "./components/employee/EmployeeTimesheetEntry";
-import { TimesheetHistory } from "./components/employee/TimesheetHistory";
-import LeaveManagementPage from "./components/employee/LeaveManagementPage";
-import ExpenseTravelPage from "./components/employee/ExpenseTravelPage";
+const MyTickets = lazy(() => import("./components/employee/MyTickets"));
+const EmployeeTimesheetEntry = lazyNamed(() => import("./components/employee/EmployeeTimesheetEntry"), "EmployeeTimesheetEntry");
+const TimesheetHistory = lazyNamed(() => import("./components/employee/TimesheetHistory"), "TimesheetHistory");
+const LeaveManagementPage = lazy(() => import("./components/employee/LeaveManagementPage"));
+const ExpenseTravelPage = lazy(() => import("./components/employee/ExpenseTravelPage"));
 
 // Payroll Components
-import PayrollDashboard from "./components/payroll/PayrollDashboard";
-import EmployeeSalariesPage from "./components/payroll/EmployeeSalariesPage";
-import SalaryStructuresPage from "./components/payroll/SalaryStructuresPage";
-import MonthlyPayrollPage from "./components/payroll/MonthlyPayrollPage";
-import StatutoryReportsPage from "./components/payroll/StatutoryReportsPage";
-import EmployeePayslipsPage from "./components/payroll/EmployeePayslipsPage";
-import LocationPoliciesPage from "./components/payroll/LocationPoliciesPage";
-import CtcMatchingSimulatorPage from "./components/payroll/CtcMatchingSimulatorPage";
-import BulkImportPage from "./components/payroll/BulkImportPage";
-import KredilyPilotPage from "./components/payroll/KredilyPilotPage";
+const PayrollDashboard = lazy(() => import("./components/payroll/PayrollDashboard"));
+const EmployeeSalariesPage = lazy(() => import("./components/payroll/EmployeeSalariesPage"));
+const SalaryStructuresPage = lazy(() => import("./components/payroll/SalaryStructuresPage"));
+const MonthlyPayrollPage = lazy(() => import("./components/payroll/MonthlyPayrollPage"));
+const StatutoryReportsPage = lazy(() => import("./components/payroll/StatutoryReportsPage"));
+const EmployeePayslipsPage = lazy(() => import("./components/payroll/EmployeePayslipsPage"));
+const LocationPoliciesPage = lazy(() => import("./components/payroll/LocationPoliciesPage"));
+const CtcMatchingSimulatorPage = lazy(() => import("./components/payroll/CtcMatchingSimulatorPage"));
+const BulkImportPage = lazy(() => import("./components/payroll/BulkImportPage"));
+const KredilyPilotPage = lazy(() => import("./components/payroll/KredilyPilotPage"));
 
 // Cloudstine Enterprise Suite Components
-import AttendanceDashboard from "./components/attendance/AttendanceDashboard";
-import AttendanceMasterPage from "./components/admin/AttendanceMasterPage";
-import CompanyHolidaysPage from "./components/enterprise/CompanyHolidaysPage";
-import NoticeBoardPage from "./components/enterprise/NoticeBoardPage";
-import PolicyDocumentPage from "./components/enterprise/PolicyDocumentPage";
+const AttendanceDashboard = lazy(() => import("./components/attendance/AttendanceDashboard"));
+const AttendanceMasterPage = lazy(() => import("./components/admin/AttendanceMasterPage"));
+const CompanyHolidaysPage = lazy(() => import("./components/enterprise/CompanyHolidaysPage"));
+const NoticeBoardPage = lazy(() => import("./components/enterprise/NoticeBoardPage"));
+const PolicyDocumentPage = lazy(() => import("./components/enterprise/PolicyDocumentPage"));
 
 // Common Components
-import { Profile } from "./components/common/Profile";
-import { Notifications } from "./components/common/Notifications";
-import { NotFound } from "./components/common/NotFound";
-import { useAuth } from "./hooks/useAuth";
+const Profile = lazyNamed(() => import("./components/common/Profile"), "Profile");
+const Notifications = lazyNamed(() => import("./components/common/Notifications"), "Notifications");
+const NotFound = lazyNamed(() => import("./components/common/NotFound"), "NotFound");
+
+function RouteFallback() {
+  return (
+    <div className="flex items-center justify-center min-h-[50vh] p-6">
+      <div className="flex items-center gap-2.5 text-xs font-medium text-slate-500">
+        <div className="h-4 w-4 animate-spin rounded-full border-2 border-[#6558D9] border-t-transparent" />
+        <span>Loading workspace view...</span>
+      </div>
+    </div>
+  );
+}
 
 const getDashboardPath = (role) => {
   switch (role) {
@@ -146,7 +156,9 @@ function ProtectedRoute({ children, roles }) {
 function LayoutWrapper() {
   return (
     <Layout>
-      <Outlet />
+      <Suspense fallback={<RouteFallback />}>
+        <Outlet />
+      </Suspense>
     </Layout>
   );
 }
@@ -192,7 +204,8 @@ function RootPortalRedirect() {
 
 export function AppRoutes() {
   return (
-    <Routes>
+    <Suspense fallback={<RouteFallback />}>
+      <Routes>
       {/* Root redirect to enterprise workspace portal */}
       <Route path="/" element={<RootPortalRedirect />} />
 
@@ -725,6 +738,7 @@ export function AppRoutes() {
       {/* ============================================ */}
       <Route path="*" element={<NotFound />} />
     </Routes>
+    </Suspense>
   );
 }
 

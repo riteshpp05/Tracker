@@ -32,7 +32,10 @@ export default defineConfig({
       timeout: 60000,
     },
     {
-      command: "cmd /c \"cd Frontend && npm run dev\"",
+      command:
+        process.platform === "win32"
+          ? 'cmd /c "cd Frontend && npm run dev"'
+          : "npm --prefix Frontend run dev",
       url: "http://localhost:3000",
       reuseExistingServer: true,
       timeout: 60000,

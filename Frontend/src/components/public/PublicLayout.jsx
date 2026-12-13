@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { Suspense, useEffect, useRef } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import Lenis from "lenis";
 import { PublicNavbar } from "./Navbar";
@@ -51,7 +51,15 @@ export const PublicLayout = () => {
       <PublicNavbar />
       <main className="flex-1">
         <ErrorBoundary resetKey={location.pathname}>
-          <Outlet />
+          <Suspense
+            fallback={
+              <div className="flex items-center justify-center min-h-[50vh] p-6 text-xs text-slate-500">
+                Loading page...
+              </div>
+            }
+          >
+            <Outlet />
+          </Suspense>
         </ErrorBoundary>
       </main>
       <PublicFooter />

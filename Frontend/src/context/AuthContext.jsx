@@ -90,29 +90,25 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   const login = async (credentials) => {
-    try {
-      // Clear cache before login to ensure fresh state
-      clearCache();
+    // Clear cache before login to ensure fresh state
+    clearCache();
 
-      const response = await authService.login(credentials);
-      const { accessToken, refreshToken, user: loggedUser } = response || {};
+    const response = await authService.login(credentials);
+    const { accessToken, refreshToken, user: loggedUser } = response || {};
 
-      if (!accessToken || !refreshToken || !loggedUser) {
-        throw new Error("Invalid login response: missing tokens or user");
-      }
-
-      const normalizedUser = normalizeUser(loggedUser);
-
-      localStorage.setItem(TOKEN_KEYS.access, accessToken);
-      localStorage.setItem(TOKEN_KEYS.refresh, refreshToken);
-      localStorage.setItem(TOKEN_KEYS.user, JSON.stringify(normalizedUser));
-      setAuthToken(accessToken);
-
-      setUser(normalizedUser);
-      return normalizedUser;
-    } catch (error) {
-      throw error;
+    if (!accessToken || !refreshToken || !loggedUser) {
+      throw new Error("Invalid login response: missing tokens or user");
     }
+
+    const normalizedUser = normalizeUser(loggedUser);
+
+    localStorage.setItem(TOKEN_KEYS.access, accessToken);
+    localStorage.setItem(TOKEN_KEYS.refresh, refreshToken);
+    localStorage.setItem(TOKEN_KEYS.user, JSON.stringify(normalizedUser));
+    setAuthToken(accessToken);
+
+    setUser(normalizedUser);
+    return normalizedUser;
   };
 
   const logout = async () => {

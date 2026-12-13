@@ -64,17 +64,17 @@ test.describe.serial("PatilOne / Shende Industries — Visual Audit & End-to-End
     await page.goto("/login");
     await page.waitForLoadState("networkidle");
 
-    // Assert branding and side-by-side showcase elements
-    await expect(page.locator("h1:has-text('Sign In to Workspace')")).toBeVisible();
-    await expect(page.locator("text=Continuous Zero-Rupee Reconciliation")).toBeVisible();
+    // Assert branding and minimalist login elements
+    await expect(page.locator("h1:has-text('Sign in to your account')")).toBeVisible();
+    await expect(page.locator("text=Enter your corporate credentials to continue")).toBeVisible();
     await snap(page, "01-login-screen");
 
-    // Click through the persona pills: Admin, Manager, Employee, then HR
-    await page.locator("button:has-text('Super Admin')").click();
+    // Click through the demo persona pills: Admin then HR
+    await page.locator("button:has-text('Admin')").click();
     await expect(page.locator("input[type='email']")).toHaveValue("admin@shendeindustries.com");
     await snap(page, "02-login-persona-switch");
 
-    await page.locator("button:has-text('HR Specialist')").click();
+    await page.locator("button:has-text('HR')").click();
     await expect(page.locator("input[type='email']")).toHaveValue("hr@shendeindustries.com");
   });
 

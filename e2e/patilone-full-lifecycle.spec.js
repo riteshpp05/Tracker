@@ -36,7 +36,7 @@ test.describe("PatilOne / Shende Industries Enterprise Portal — End-to-End Ful
     await page.waitForLoadState("networkidle");
 
     // Verify Careers link exists and click it
-    const careersPill = page.locator("a:has-text('View Open Positions & Apply')");
+    const careersPill = page.locator("a[href='/careers']").first();
     await expect(careersPill).toBeVisible();
     await careersPill.click();
 

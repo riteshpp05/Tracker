@@ -320,12 +320,6 @@ export const Layout = ({ children }) => {
   };
 
   const currentSections = user ? navigation[user.role] || [] : [];
-  const allNavItems = currentSections.flatMap((s) => s.items || []);
-
-  // Find page title from current path
-  const pageTitle =
-    allNavItems.find((item) => item.href === location.pathname)?.name ||
-    "Workspace";
 
   return (
     <div className="flex h-screen w-full overflow-hidden bg-[#F7F8FA] font-sans text-[#172033]">

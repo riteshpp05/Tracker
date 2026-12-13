@@ -478,8 +478,10 @@ export function TimesheetDetailsDialog({
   open,
   onOpenChange,
 }) {
-  if (!timesheet) return null;
-  const entries = timesheet.entries ?? timesheet.timesheet_entries ?? [];
+  const entries = useMemo(
+    () => timesheet?.entries ?? timesheet?.timesheet_entries ?? [],
+    [timesheet]
+  );
 
   const dailyGroups = useMemo(() => {
     if (!entries || entries.length === 0) return [];
@@ -522,6 +524,8 @@ export function TimesheetDetailsDialog({
       uniqueTickets: uniqueTickets.size,
     };
   }, [entries]);
+
+  if (!timesheet) return null;
 
   const hasEntries = entries.length > 0;
 
