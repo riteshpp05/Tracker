@@ -3,7 +3,7 @@
 // workflow state guards, IDOR/publish checks, and controller error propagation.
 import assert from "node:assert/strict";
 import jwt from "jsonwebtoken";
-import pool from "../src/config/database.js";
+import pool, { isDbCoolingDown, isTransientDbError } from "../src/config/database.js";
 import { getJwtSecrets, isDemoMode } from "../src/config/auth.js";
 import payrollController from "../src/controllers/payrollController.js";
 import * as authController from "../src/controllers/authController.js";
@@ -88,6 +88,15 @@ await asyncTest("Auth Config: Production without DEMO_MODE rejects missing/ident
     const resolved = getJwtSecrets();
     assert.strictEqual(resolved.jwtSecret, process.env.JWT_SECRET);
     assert.strictEqual(resolved.jwtRefreshSecret, process.env.JWT_REFRESH_SECRET);
+
+    // Offline Demo Mode fast-cooldown + AggregateError handling
+    process.env.DEMO_MODE = "true";
+    assert.strictEqual(isDbCoolingDown(), true, "DEMO_MODE without DB config must short-circuit DB timeout");
+    assert.strictEqual(
+      isTransientDbError({ errors: [{ code: "ECONNREFUSED" }], message: "" }),
+      true,
+      "Nested AggregateError connection failures must be detected as transient"
+    );
   } finally {
     process.env.NODE_ENV = prevEnv;
     process.env.DEMO_MODE = prevDemo;

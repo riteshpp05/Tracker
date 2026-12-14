@@ -1,5 +1,6 @@
 import "dotenv/config";
 import pkg from "pg";
+import { isDemoMode } from "./auth.js";
 const { Pool, types } = pkg;
 
 // Force Postgres to return dates as strings (YYYY-MM-DD)
@@ -53,6 +54,10 @@ const poolConfig = connectionString
       statement_timeout: 4000,
     };
 
+const hasExplicitDbConfig = Boolean(
+  connectionString || (process.env.DB_HOST && process.env.DB_NAME)
+);
+
 const pool = new Pool(poolConfig);
 
 // Short cooldown circuit breaker when Postgres is sleeping/unreachable so
@@ -76,17 +81,22 @@ const TRANSIENT_DB_CODES = new Set([
 export function isTransientDbError(err) {
   if (!err) return false;
   if (TRANSIENT_DB_CODES.has(err.code)) return true;
+  if (Array.isArray(err.errors) && err.errors.some(isTransientDbError)) return true;
   const msg = String(err.message || "").toLowerCase();
   return (
     msg.includes("timeout") ||
     msg.includes("connection terminated") ||
     msg.includes("econnrefused") ||
     msg.includes("enotfound") ||
-    msg.includes("terminating connection")
+    msg.includes("terminating connection") ||
+    msg.includes("client password must be a string")
   );
 }
 
 export function isDbCoolingDown() {
+  if (!hasExplicitDbConfig && isDemoMode()) {
+    return true;
+  }
   return Date.now() < dbCooldownUntil;
 }
 
