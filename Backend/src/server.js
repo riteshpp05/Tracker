@@ -45,6 +45,9 @@ const allowedOrigins = new Set(
   [
     process.env.FRONTEND_URL,
     ...(process.env.CORS_ORIGINS || "").split(","),
+    process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null,
+    process.env.VERCEL_BRANCH_URL ? `https://${process.env.VERCEL_BRANCH_URL}` : null,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : null,
     "http://localhost:3000",
     "http://localhost:5173",
     "http://127.0.0.1:3000",

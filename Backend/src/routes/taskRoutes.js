@@ -1,6 +1,5 @@
 import express from "express";
-import { authenticateToken } from "../middleware/authMiddleware.js";
-import { authorizeRoles } from "../middleware/roleAuthMiddleware.js";
+import { authenticateToken, authorizeRoles } from "../middleware/authMiddleware.js";
 import * as taskController from "../controllers/taskController.js";
 
 const router = express.Router();

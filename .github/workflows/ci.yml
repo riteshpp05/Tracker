@@ -31,9 +31,10 @@ jobs:
         working-directory: Frontend
         run: npm ci
 
-      - name: Backend syntax check
+      - name: Backend syntax & ESM link check
         run: |
           find Backend/src -name "*.js" -print0 | xargs -0 -n1 node --check
+          node -e "import('./Backend/src/routes/index.js').then(() => console.log('ESM_ROUTES_OK'))"
 
       - name: Run Payroll Engine unit tests
         run: node Backend/tests/payrollEngine.test.js
