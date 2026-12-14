@@ -1235,6 +1235,255 @@ test("300+ Employee Batch Performance & Zero-Variance Stress Test", () => {
 });
 
 // ═══════════════════════════════════════════════════════════════════
+// Production Hardening Verification Tests
+// ═══════════════════════════════════════════════════════════════════
+console.log("\n▶ Production Hardening Verification");
+
+test("PT Multi-State: MP & KA & GJ handle fractional wages cleanly", () => {
+  assert.strictEqual(statutory.calculateMultiStatePT(9999.5, "MP", "Male", 6).ptAmount, 0);
+  assert.strictEqual(statutory.calculateMultiStatePT(10000, "MP", "Male", 6).ptAmount, 125);
+  assert.strictEqual(statutory.calculateMultiStatePT(14999.8, "KA", "Male", 6).ptAmount, 0);
+  assert.strictEqual(statutory.calculateMultiStatePT(8999.6, "GJ", "Male", 6).ptAmount, 80);
+});
+
+test("TDS: Old Regime & Section 87A Marginal Relief (AY 2026-27)", () => {
+  const oldSmall = statutory.calculateTDS({ grossAnnual: 550000, regime: "Old" });
+  assert.strictEqual(oldSmall.monthlyTDS, 0, "Old regime ₹5.5L gross - ₹50k std = ₹5L eligible for 87A zero tax");
+
+  const oldHigh = statutory.calculateTDS({ grossAnnual: 1200000, regime: "Old" });
+  assert.ok(oldHigh.annualTax > 100000, "Old regime ₹12L gross should carry > ₹1L tax");
+
+  // Marginal relief: taxable income ₹12,10,000 exceeds ₹12,00,000 threshold by ₹10,000
+  const marginal = statutory.calculateTDS({ grossAnnual: 1285000, regime: "New", assessmentYear: "AY_2026_27" });
+  assert.strictEqual(marginal.baseTax, 10000, "Marginal relief must cap base tax at excess ₹10,000 over ₹12L");
+  assert.strictEqual(marginal.annualTax, 10400, "Total annual tax with 4% cess must be ₹10,400");
+});
+
+test("Mode B CTC: ESIC ceiling convergence yields zero-mismatch summary", () => {
+  const res = ctcEngine.decomposeAnnualCtc({
+    annualCtc: 252000,
+    pfCeilingMode: "15000",
+    hraType: "METRO",
+    basicPercent: 50,
+    month: 6,
+    gender: "Male",
+  });
+  assert.strictEqual(res.isValid, true);
+  assert.ok(res.summary.monthlyGross <= 21000);
+  assert.ok(res.employerCostsBreakdown.some((i) => i.code === "ESIC_EMPLOYER"), "Must include ESIC employer burden");
+  assert.strictEqual(res.varianceAmount, 0, "Monthly CTC - (Gross + Employer) must balance to zero");
+});
+
+test("Mode A Net-to-CTC: Zero-rate allowances respected & Custom PT converges", () => {
+  const zeroPolicy = {
+    code: "ZERO-TEST",
+    name: "Zero Allowance Branch",
+    state_code: "OTHER",
+    pt_slabs_override_json: [
+      { min: 0, max: 19999, amount: 0 },
+      { min: 20000, max: null, amount: 250 },
+    ],
+    basic_calculation_mode: "PERCENT_OF_NET",
+    basic_percent_of_net: 50,
+    da_fixed_amount: 0,
+    hra_percent_of_basic_da: 0,
+    washing_allowance: 0,
+    education_allowance: 0,
+    conveyance_allowance: 0,
+    medical_allowance: 0,
+    books_periodicals: 0,
+    pf_ceiling_mode: "15000",
+    employee_pf_rate: 0.12,
+    employer_pf_rate: 0.13,
+    bonus_rate: 0,
+    gratuity_rate: 0,
+  };
+  const res = ctcEngine.decomposeFromNetSalary({
+    netSalary: 25000,
+    policy: zeroPolicy,
+    month: 6,
+    gender: "Male",
+    useGrossForPt: true,
+  });
+  assert.strictEqual(res.isValid, true);
+  assert.strictEqual(res.earnings.da, 0, "Explicit 0 DA must not fallback to default");
+  assert.strictEqual(res.earnings.washing, 0, "Explicit 0 washing allowance must be preserved");
+  assert.strictEqual(res.deductions.professionalTax, 250, "Custom PT slab applied at converged gross");
+  assert.strictEqual(res.netSalary, 25000, "Net pay must match target net ₹25,000");
+});
+
+test("Salary Slip: SCHEDULED_WORKING_DAYS full month pays 100% (no overpayment) & LOP deducts proportionally", () => {
+  const emp = { employee_id: "e1", employee_code: "SH-901", first_name: "Test", last_name: "Worker", gender: "Male" };
+  const asgn = { base_monthly_salary: 22000, ctc_annual: 300000 };
+  const fullMonth = payrollEngine.calculateSalarySlip({
+    employee: emp,
+    assignment: asgn,
+    totalWorkingDays: 30,
+    prorationBasis: "SCHEDULED_WORKING_DAYS",
+    scheduledWorkingDays: 22,
+    lwpDays: 0,
+    month: 6,
+    year: 2026,
+  });
+  const basicFull = fullMonth.earnings.find((e) => e.componentCode === "BASIC").amount;
+  assert.strictEqual(basicFull, 22000, "Full scheduled month must pay 100% without 30/22 overpayment");
+
+  const withLop = payrollEngine.calculateSalarySlip({
+    employee: emp,
+    assignment: asgn,
+    totalWorkingDays: 30,
+    prorationBasis: "SCHEDULED_WORKING_DAYS",
+    scheduledWorkingDays: 22,
+    lwpDays: 2,
+    month: 6,
+    year: 2026,
+  });
+  const basicLop = withLop.earnings.find((e) => e.componentCode === "BASIC").amount;
+  assert.strictEqual(basicLop, 20000, "2 LOP days out of 22 scheduled days must pay 20,000");
+});
+
+test("Salary Slip: Simultaneous mid-month join + exit proration & future joiner zero pay", () => {
+  const emp = { employee_id: "e2", employee_code: "SH-902", first_name: "Short", last_name: "Stay", gender: "Male" };
+  const asgn = { base_monthly_salary: 31000, ctc_annual: 400000 };
+
+  const midStay = payrollEngine.calculateSalarySlip({
+    employee: emp,
+    assignment: asgn,
+    totalWorkingDays: 31,
+    month: 10,
+    year: 2026,
+    joinDate: "2026-10-16",
+    exitDate: "2026-10-20",
+  });
+  assert.strictEqual(midStay.paymentDays, 5, "Joined Oct 16 & exited Oct 20 must equal 5 payable days");
+  assert.strictEqual(midStay.earnings.find((e) => e.componentCode === "BASIC").amount, 5000);
+
+  const futureJoin = payrollEngine.calculateSalarySlip({
+    employee: emp,
+    assignment: asgn,
+    totalWorkingDays: 31,
+    month: 10,
+    year: 2026,
+    joinDate: "2026-11-05",
+  });
+  assert.strictEqual(futureJoin.paymentDays, 0, "Future joiner must have 0 payable days");
+  assert.strictEqual(futureJoin.grossPay, 0, "Future joiner must earn ₹0");
+});
+
+test("Salary Slip: Statutory EPS/ESIC checked on unprorated wage & March first-run TDS does not spike", () => {
+  const emp = {
+    employee_id: "e3",
+    employee_code: "SH-903",
+    first_name: "High",
+    last_name: "Wage",
+    gender: "Male",
+    pf_member_joined_after_sep_2014: true,
+    tax_regime: "New",
+    assessment_year: "AY_2026_27",
+  };
+  const asgn = { base_monthly_salary: 22000, ctc_annual: 600000 };
+  const items = [
+    { component_id: 2, code: "HRA", name: "HRA", type: "EARNING", calculation_type: "PERCENTAGE_OF_BASIC", percentage_or_amount: 50 },
+    { component_id: 3, code: "SPECIAL", name: "Special Allowance", type: "EARNING", calculation_type: "FIXED", percentage_or_amount: 127000 },
+  ];
+  // 15 days LOP halves earned basic to ₹11,000 (<15k), but unprorated basic is ₹22,000 (>15k post-2014 EPS excluded)
+  const slip = payrollEngine.calculateSalarySlip({
+    employee: emp,
+    assignment: asgn,
+    structureItems: items,
+    totalWorkingDays: 30,
+    lwpDays: 15,
+    month: 3,
+    year: 2026,
+  });
+  assert.strictEqual(slip.statutoryDetails.epf.employerEPS, 0, "Post-2014 joiner with unprorated Basic > 15k remains EPS-excluded despite LOP");
+  assert.strictEqual(slip.statutoryDetails.esic.eligible, false, "Employee with unprorated gross > ₹21k remains ESIC ineligible despite LOP");
+  assert.ok(slip.statutoryDetails.tds.monthlyTDS < 20000, "March run without prior YTD tracking must spread evenly by 12, not spike full year tax");
+});
+
+await asyncTest("Bulk Import: RFC-4180 parser handles quoted commas, escaped quotes, and comments", async () => {
+  const csv = [
+    "# Sample comment line",
+    "employee_code,first_name,last_name,designation,department",
+    'EMP101,"Aarav, Jr.","Shende ""Alpha"" Lead","Engineer, Sr.",Manufacturing',
+  ].join("\n");
+  const parsed = await bulkImportService.parseBulkTemplate(Buffer.from(csv, "utf-8"));
+  assert.strictEqual(parsed.rows.length, 1);
+  assert.strictEqual(parsed.rows[0].first_name, "Aarav, Jr.");
+  assert.strictEqual(parsed.rows[0].last_name, 'Shende "Alpha" Lead');
+  assert.strictEqual(parsed.rows[0].designation, "Engineer, Sr.");
+});
+
+test("Pilot Compare: Parses DB salary_slip calculation_snapshot and detects MISSING_IN_PATILONE", () => {
+  const dbSlip = {
+    employee_code: "SH-001",
+    first_name: "Test",
+    last_name: "Emp",
+    gross_pay: 50000,
+    total_deductions: 2000,
+    rounded_net_pay: 48000,
+    employer_contributions: 1950,
+    calculation_snapshot: JSON.stringify({
+      month: 2,
+      earnings: [{ componentCode: "BASIC", amount: 25000 }],
+      deductions: [{ componentCode: "TDS", amount: 0 }],
+    }),
+  };
+  const kredilyRows = [
+    {
+      employeeCode: "SH-001",
+      basic: 25000,
+      gross: 50000,
+      totalDeductions: 2000,
+      netPay: 48000,
+      employerCost: 1950,
+      tds: 0,
+      reimbursements: 0,
+    },
+    { employeeCode: "SH-999", employeeName: "Ghost External", netPay: 10000 },
+  ];
+  const report = pilotService.comparePayrollRuns([dbSlip], kredilyRows);
+  assert.strictEqual(report.exactMatchesCount, 1);
+  assert.strictEqual(report.materialVarianceCount, 1);
+  assert.ok(report.comparisons.some((c) => c.employeeCode === "SH-999" && c.status === "MISSING_IN_PATILONE"));
+});
+
+test("Salary Slip: Mode A Net-to-CTC derives allowances from locationPolicy when structureItems empty", () => {
+  const emp = { employee_id: "e4", employee_code: "SH-904", first_name: "Plant", last_name: "Tech", gender: "Male" };
+  const asgn = { calculation_mode: "MODE_A_NET_TO_CTC", target_net_monthly: 26000, base_monthly_salary: 0 };
+  const pol = {
+    code: "PLANT-A",
+    state_code: "MH",
+    basic_calculation_mode: "PERCENT_OF_NET",
+    basic_percent_of_net: 50,
+    da_fixed_amount: 0,
+    hra_percent_of_basic_da: 5,
+    washing_allowance: 1000,
+    education_allowance: 1200,
+    conveyance_allowance: 1750,
+    medical_allowance: 1000,
+    books_periodicals: 1000,
+    pf_ceiling_mode: "15000",
+    employee_pf_rate: 0.12,
+    employer_pf_rate: 0.13,
+    bonus_rate: 0.0833,
+    gratuity_rate: 0.0481,
+  };
+  const slip = payrollEngine.calculateSalarySlip({
+    employee: emp,
+    assignment: asgn,
+    structureItems: [],
+    locationPolicy: pol,
+    totalWorkingDays: 30,
+    month: 6,
+    year: 2026,
+  });
+  assert.strictEqual(slip.earnings.find((e) => e.componentCode === "BASIC").amount, 13000);
+  assert.ok(slip.earnings.some((e) => e.componentCode === "WASHING_ALLOWANCE" && e.amount === 1000));
+  assert.ok(slip.policySnapshot && slip.policySnapshot.code === "PLANT-A");
+});
+
+// ═══════════════════════════════════════════════════════════════════
 // Summary
 // ═══════════════════════════════════════════════════════════════════
 console.log(`\n${"═".repeat(60)}`);

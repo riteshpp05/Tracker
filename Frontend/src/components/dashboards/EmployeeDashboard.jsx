@@ -72,8 +72,7 @@ export function EmployeeDashboard() {
 
         entries.forEach((e) => {
           const entryDate = (e.entry_date || "").split("T")[0];
-          const rawMins = Number(e.hours_logged || e.total_hours || 0);
-          const mins = rawMins > 0 && rawMins <= 24 ? rawMins * 60 : rawMins;
+          const mins = Math.max(0, Number(e.hours_logged ?? e.total_hours ?? 0) || 0);
 
           // Find day index 0..6
           const dayIdx = weekDates.findIndex((wd) => toIso(wd) === entryDate);

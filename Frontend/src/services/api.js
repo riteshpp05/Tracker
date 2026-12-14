@@ -2,10 +2,6 @@ import axios from "axios";
 
 const API_URL = import.meta.env.VITE_API_URL || "/api";
 
-// Simple in-memory cache
-const cache = new Map();
-const CACHE_DURATION = 5 * 60 * 1000; // 5 minutes
-
 // Create Axios instance (25s headroom handles serverless cold starts & DB wake-ups)
 const api = axios.create({
   baseURL: API_URL,
@@ -77,26 +73,7 @@ const processQueue = (error, token = null) => {
 // 2. RESPONSE INTERCEPTOR
 // Handle token refresh, caching, and retries
 api.interceptors.response.use(
-  (response) => {
-    // 1. Cache successful GET responses
-    if (response.config.method === "get" && !response.config.skipCache) {
-      const cacheKey = `${response.config.url}${JSON.stringify(
-        response.config.params || {}
-      )}`;
-      cache.set(cacheKey, {
-        data: response.data,
-        timestamp: Date.now(),
-      });
-    }
-
-    // 2. Auto-Clear Cache on Mutation (POST, PUT, DELETE, PATCH)
-    // Ensures lists are refreshed immediately after any data change
-    if (["post", "put", "delete", "patch"].includes(response.config.method)) {
-      clearCache();
-    }
-
-    return response;
-  },
+  (response) => response,
   async (error) => {
     const originalRequest = error.config;
 
@@ -122,6 +99,7 @@ api.interceptors.response.use(
           failedQueue.push({ resolve, reject });
         })
           .then((token) => {
+            originalRequest._retry = true;
             if (originalRequest.headers && typeof originalRequest.headers.set === "function") {
               originalRequest.headers.set("Authorization", `Bearer ${token}`);
             } else {
@@ -140,6 +118,14 @@ api.interceptors.response.use(
       if (!refreshToken) {
         isRefreshing = false;
         processQueue(new Error("No refresh token available"), null);
+        localStorage.removeItem("accessToken");
+        localStorage.removeItem("refreshToken");
+        localStorage.removeItem("currentUser");
+        localStorage.removeItem("user");
+        setAuthToken(null);
+        if (window.location.pathname !== "/login") {
+          window.location.href = "/login";
+        }
         return Promise.reject(error);
       }
 
@@ -227,21 +213,8 @@ api.interceptors.response.use(
   }
 );
 
-// Cache control methods
-const clearCache = (pattern) => {
-  if (pattern) {
-    // Clear specific cache entries matching the pattern
-    const keys = [...cache.keys()];
-    keys.forEach((key) => {
-      if (key.includes(pattern)) {
-        cache.delete(key);
-      }
-    });
-  } else {
-    // Clear all cache
-    cache.clear();
-  }
-};
+// Kept as exported no-op for backward compatibility with callers
+const clearCache = () => {};
 
 // Export both the API instance and cache control
 export { clearCache };

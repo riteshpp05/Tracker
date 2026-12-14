@@ -14,6 +14,7 @@ import pool from "./config/database.js";
 import routes from "./routes/index.js";
 import emailRoutes from "./routes/emailRoutes.js";
 import errorHandler from "./middleware/errorHandler.js";
+import { getJwtSecrets, isDemoMode } from "./config/auth.js";
 import { initEmailCrons } from "./controllers/emailController.js";
 import { initDbBackupCron } from "./controllers/dbBackup.js";
 
@@ -25,6 +26,12 @@ app.set("trust proxy", 1);
 
 const PORT = process.env.PORT || 5000;
 
+if (process.env.NODE_ENV === "production" && !isDemoMode()) {
+  getJwtSecrets(); // Fail fast on startup if JWT secrets are missing or identical
+} else if (isDemoMode()) {
+  console.warn("[Server] DEMO_MODE=true is active. Demo credentials and fallbacks are enabled.");
+}
+
 // Security middleware
 app.use(
   helmet({
@@ -33,22 +40,48 @@ app.use(
   })
 );
 
-// Permissive CORS configuration for seamless Vercel production, preview deployments, and local dev
-app.use(
-  cors({
-    origin: true, // Automatically reflect request origin (supports https://tracker-ritx.vercel.app and all previews)
-    credentials: true,
-    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: [
-      "Content-Type",
-      "Authorization",
-      "X-Requested-With",
-      "Accept",
-      "Origin",
-    ],
-  })
+// Explicit CORS allowlist supporting local dev, configured FRONTEND_URL / CORS_ORIGINS, and optional Vercel previews
+const allowedOrigins = new Set(
+  [
+    process.env.FRONTEND_URL,
+    ...(process.env.CORS_ORIGINS || "").split(","),
+    "http://localhost:3000",
+    "http://localhost:5173",
+    "http://127.0.0.1:3000",
+    "http://127.0.0.1:5173",
+  ]
+    .map((o) => (o || "").trim().replace(/\/$/, ""))
+    .filter(Boolean)
 );
-app.options("*", cors());
+
+const corsOptions = {
+  origin(origin, callback) {
+    if (!origin) return callback(null, true);
+    const normalized = origin.trim().replace(/\/$/, "");
+    if (allowedOrigins.has(normalized)) {
+      return callback(null, true);
+    }
+    if (
+      process.env.ALLOW_VERCEL_PREVIEWS === "true" &&
+      /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(normalized)
+    ) {
+      return callback(null, true);
+    }
+    return callback(new Error(`Origin ${origin} not allowed by CORS`));
+  },
+  credentials: true,
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: [
+    "Content-Type",
+    "Authorization",
+    "X-Requested-With",
+    "Accept",
+    "Origin",
+  ],
+};
+
+app.use(cors(corsOptions));
+app.options("*", cors(corsOptions));
 
 // No-Cache headers for dynamic data
 app.use((req, res, next) => {
@@ -96,9 +129,9 @@ app.get(["/health", "/api/health"], async (req, res) => {
     version: "1.0.0",
     database: {
       connected: dbConnected,
-      mode: dbConnected ? "LIVE_DATABASE" : "DEMO_FALLBACK_ACTIVE",
+      mode: dbConnected ? "LIVE_DATABASE" : isDemoMode() ? "DEMO_FALLBACK_ACTIVE" : "DATABASE_UNAVAILABLE",
       hasDatabaseUrl: Boolean(process.env.DATABASE_URL || process.env.POSTGRES_URL),
-      ...(dbError && { error: dbError }),
+      ...(dbError && process.env.NODE_ENV === "development" && { error: dbError }),
     },
     timestamp: new Date().toISOString(),
   });

@@ -1,42 +1,39 @@
 /**
  * Global Express error-handling middleware.
- * Captures and formats all server errors consistently.
+ * Captures and formats all server errors consistently without leaking internal stack/SQL details in production.
  */
 const errorHandler = (err, req, res, next) => {
-  console.error('Error:', err);
+  console.error("Error:", err);
 
-  // Default error response
+  const isDev = process.env.NODE_ENV === "development";
   let statusCode = err.statusCode || 500;
-  let message = err.message || 'Internal Server Error';
+  let message = statusCode >= 500 && !isDev ? "Internal Server Error" : err.message || "Internal Server Error";
 
   // Handle common PostgreSQL error codes
-  if (err.code === '23505') {
-    // Unique constraint violation
+  if (err.code === "23505") {
     statusCode = 409;
-    message = 'Duplicate entry. Record already exists.';
-  } else if (err.code === '23503') {
-    // Foreign key violation
+    message = "Duplicate entry. Record already exists.";
+  } else if (err.code === "23503") {
     statusCode = 400;
-    message = 'Foreign key constraint violation.';
-  } else if (err.code === '23502') {
-    // Not-null violation
+    message = "Foreign key constraint violation.";
+  } else if (err.code === "23502") {
     statusCode = 400;
-    message = 'Required field missing.';
+    message = "Required field missing.";
+  } else if (err.code === "23514") {
+    statusCode = 400;
+    message = "Record failed database integrity constraint.";
   }
 
-  // Handle validation errors (e.g., from Joi, Mongoose, or custom validators)
-  if (err.name === 'ValidationError') {
+  if (err.name === "ValidationError") {
     statusCode = 400;
     message = Object.values(err.errors)
-      .map(e => e.message)
-      .join(', ');
+      .map((e) => e.message)
+      .join(", ");
   }
 
-  // Send JSON response
   res.status(statusCode).json({
     error: message,
-    detail: err.detail || err.message,
-    ...(process.env.NODE_ENV === 'development' && { stack: err.stack }),
+    ...(isDev && { detail: err.detail || err.message, stack: err.stack }),
   });
 };
 

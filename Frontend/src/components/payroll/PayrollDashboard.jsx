@@ -113,11 +113,10 @@ export const PayrollDashboard = () => {
     }
   };
 
-  const totalGross = Number(activeRun?.total_gross_pay || 820000);
-  const totalNet = Number(activeRun?.total_net_pay || 688400);
-  const totalDeductions = Number(activeRun?.total_deductions || 131600);
-  // Estimated employer burden (EPF 25,600 + Gratuity ~19,721 + ESIC ~585)
-  const totalEmployerBurden = Math.round(totalGross * 0.055);
+  const totalGross = Number(activeRun?.total_gross_pay || 0);
+  const totalNet = Number(activeRun?.total_net_pay || 0);
+  const totalDeductions = Number(activeRun?.total_deductions || 0);
+  const totalEmployerBurden = Number(activeRun?.total_employer_contributions || 0);
   const totalCtcLiability = totalGross + totalEmployerBurden;
   const statutoryRemittance = totalDeductions + totalEmployerBurden;
 

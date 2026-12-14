@@ -216,29 +216,27 @@ test("Blocking Guard: NET_TOO_LOW triggered when fixed allowances exceed net sal
 // ═══════════════════════════════════════════════════════════════════
 console.log("\n▶ 2. Maker-Checker State Transitions & Governance");
 
-test("Maker-Checker: Submitter cannot approve their own payroll run (Self-Approval Guard)", () => {
+test("Maker-Checker: Submitter cannot approve their own payroll run even as ADMIN (Strict 2-Person Guard)", () => {
   const mockRun = {
     id: "run-uuid-001",
     status: "SUBMITTED",
-    submitted_by: "user-hr-alice-123",
+    submitted_by: "user-admin-alice-123",
   };
 
   const attemptingUser = {
-    id: "user-hr-alice-123", // Same user as submitter
-    role: "HR",
+    id: "user-admin-alice-123", // Same user as submitter — even ADMIN is blocked
+    role: "ADMIN",
     email: "alice@example.com",
   };
 
   const isSelfApproval =
-    attemptingUser.role !== "ADMIN" &&
-    mockRun.submitted_by &&
-    attemptingUser.id &&
+    Boolean(mockRun.submitted_by && attemptingUser.id) &&
     mockRun.submitted_by.toLowerCase().trim() === attemptingUser.id.toLowerCase().trim();
 
-  assert.strictEqual(isSelfApproval, true, "Self-approval must be detected");
+  assert.strictEqual(isSelfApproval, true, "Strict 2-person Maker-Checker must block ADMIN self-approval too");
 });
 
-test("Maker-Checker: Different Reviewer or Admin is permitted to approve", () => {
+test("Maker-Checker: Different Reviewer (HR or Admin) is permitted to approve", () => {
   const mockRun = {
     id: "run-uuid-001",
     status: "SUBMITTED",
@@ -247,14 +245,12 @@ test("Maker-Checker: Different Reviewer or Admin is permitted to approve", () =>
 
   const reviewerUser = {
     id: "user-manager-bob-456", // Different reviewer
-    role: "HR",
+    role: "ADMIN",
     email: "bob@example.com",
   };
 
   const isSelfApproval =
-    reviewerUser.role !== "ADMIN" &&
-    mockRun.submitted_by &&
-    reviewerUser.id &&
+    Boolean(mockRun.submitted_by && reviewerUser.id) &&
     mockRun.submitted_by.toLowerCase().trim() === reviewerUser.id.toLowerCase().trim();
 
   assert.strictEqual(isSelfApproval, false, "Different reviewer must NOT be blocked by self-approval guard");
@@ -356,6 +352,7 @@ test("Kredily Pilot: Diagnoses Maharashtra February PT surcharge mismatch", () =
 // ═══════════════════════════════════════════════════════════════════
 console.log("\n▶ 5. Public Careers ATS, Candidate Tracking & Onboarding Handoff");
 
+if (process.env.DATABASE_URL || process.env.RUN_DB_TESTS === "true") {
 await asyncTest("Public Careers: GET /api/public/careers/jobs returns seeded OPEN positions", async () => {
   const req = mockReq({}, {}, {});
   const res = mockRes();
@@ -434,6 +431,9 @@ await asyncTest("Public Careers: Candidate apply, status tracking, stage progres
   assert.ok(onboardRes.data.emp_code.startsWith("SH-"), "Generated employee code must start with SH-");
   assert.strictEqual(onboardRes.data.employee.calculation_mode, "MODE_A_NET_TO_CTC");
 });
+} else {
+  console.log("  [SKIP] Section 5 live PostgreSQL ATS tests skipped (set RUN_DB_TESTS=true with PostgreSQL running).");
+}
 
 // ═══════════════════════════════════════════════════════════════════
 // Summary

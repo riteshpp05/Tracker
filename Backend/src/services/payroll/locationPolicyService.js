@@ -19,6 +19,7 @@ import db, {
   markDbFailure,
   markDbSuccess,
 } from "../../config/database.js";
+import { isDemoMode } from "../../config/auth.js";
 
 // In-memory demo fallback store used only when DB is sleeping/unreachable
 const fallbackPolicies = [
@@ -186,7 +187,8 @@ export async function listPolicies({ includeInactive = false } = {}) {
       .slice()
       .sort((a, b) => a.name.localeCompare(b.name));
 
-  if (isDbCoolingDown()) return filterFallback();
+  const demoOnly = isDemoMode();
+  if (demoOnly && isDbCoolingDown()) return filterFallback();
 
   try {
     const whereClause = includeInactive ? '' : 'WHERE is_active = TRUE';
@@ -194,11 +196,15 @@ export async function listPolicies({ includeInactive = false } = {}) {
       `SELECT * FROM payroll_location_policies ${whereClause} ORDER BY name ASC`
     );
     markDbSuccess();
-    return result.rows.length > 0 ? result.rows : filterFallback();
+    if (result.rows.length > 0) return result.rows;
+    return demoOnly ? filterFallback() : [];
   } catch (err) {
     markDbFailure(err);
-    console.warn('[locationPolicyService] listPolicies fallback:', err.message);
-    return filterFallback();
+    if (demoOnly) {
+      console.warn('[locationPolicyService] listPolicies demo fallback:', err.message);
+      return filterFallback();
+    }
+    throw err;
   }
 }
 
@@ -208,13 +214,14 @@ export async function listPolicies({ includeInactive = false } = {}) {
  * @returns {Promise<object>}
  */
 export async function getPolicy(id) {
+  const demoOnly = isDemoMode();
   const findFallback = () => {
     const hit = fallbackPolicies.find((p) => String(p.id) === String(id));
     if (!hit) throw Object.assign(new Error('Location policy not found'), { statusCode: 404 });
     return hit;
   };
 
-  if (isDbCoolingDown()) return findFallback();
+  if (demoOnly && isDbCoolingDown()) return findFallback();
 
   try {
     const result = await db.query(
@@ -223,16 +230,21 @@ export async function getPolicy(id) {
     );
     markDbSuccess();
     if (result.rows.length === 0) {
-      const demoHit = fallbackPolicies.find((p) => String(p.id) === String(id));
-      if (demoHit) return demoHit;
+      if (demoOnly) {
+        const demoHit = fallbackPolicies.find((p) => String(p.id) === String(id));
+        if (demoHit) return demoHit;
+      }
       throw Object.assign(new Error('Location policy not found'), { statusCode: 404 });
     }
     return result.rows[0];
   } catch (err) {
     if (err.statusCode === 404) throw err;
     markDbFailure(err);
-    console.warn('[locationPolicyService] getPolicy fallback:', err.message);
-    return findFallback();
+    if (demoOnly) {
+      console.warn('[locationPolicyService] getPolicy demo fallback:', err.message);
+      return findFallback();
+    }
+    throw err;
   }
 }
 
@@ -242,12 +254,13 @@ export async function getPolicy(id) {
  * @returns {Promise<object|null>}
  */
 export async function getPolicyByCode(code) {
+  const demoOnly = isDemoMode();
   const findByCodeFallback = () =>
     fallbackPolicies.find(
       (p) => p.is_active && String(p.code).toUpperCase() === String(code).toUpperCase()
     ) || null;
 
-  if (isDbCoolingDown()) return findByCodeFallback();
+  if (demoOnly && isDbCoolingDown()) return findByCodeFallback();
 
   try {
     const result = await db.query(
@@ -255,11 +268,15 @@ export async function getPolicyByCode(code) {
       [String(code).toUpperCase()]
     );
     markDbSuccess();
-    return result.rows[0] || findByCodeFallback();
+    if (result.rows[0]) return result.rows[0];
+    return demoOnly ? findByCodeFallback() : null;
   } catch (err) {
     markDbFailure(err);
-    console.warn('[locationPolicyService] getPolicyByCode fallback:', err.message);
-    return findByCodeFallback();
+    if (demoOnly) {
+      console.warn('[locationPolicyService] getPolicyByCode demo fallback:', err.message);
+      return findByCodeFallback();
+    }
+    throw err;
   }
 }
 
@@ -377,7 +394,8 @@ export async function createPolicy(data, userId) {
     return created;
   };
 
-  if (isDbCoolingDown()) return createFallback();
+  const demoOnly = isDemoMode();
+  if (demoOnly && isDbCoolingDown()) return createFallback();
 
   try {
     const result = await db.query(insertSQL, values);
@@ -389,9 +407,15 @@ export async function createPolicy(data, userId) {
 
     return created;
   } catch (err) {
+    if (err.code === '23505') {
+      throw Object.assign(new Error(`Policy code "${data.code}" already exists`), { statusCode: 409 });
+    }
     markDbFailure(err);
-    console.warn('[locationPolicyService] createPolicy fallback:', err.message);
-    return createFallback();
+    if (demoOnly) {
+      console.warn('[locationPolicyService] createPolicy demo fallback:', err.message);
+      return createFallback();
+    }
+    throw err;
   }
 }
 
@@ -462,7 +486,8 @@ export async function updatePolicy(id, data, userId) {
     return updated;
   };
 
-  if (isDbCoolingDown()) return updateFallback();
+  const demoOnly = isDemoMode();
+  if (demoOnly && isDbCoolingDown()) return updateFallback();
 
   try {
     vals.push(id);
@@ -475,9 +500,15 @@ export async function updatePolicy(id, data, userId) {
 
     return updated;
   } catch (err) {
+    if (err.code === '23505') {
+      throw Object.assign(new Error('Duplicate location policy code'), { statusCode: 409 });
+    }
     markDbFailure(err);
-    console.warn('[locationPolicyService] updatePolicy fallback:', err.message);
-    return updateFallback();
+    if (demoOnly) {
+      console.warn('[locationPolicyService] updatePolicy demo fallback:', err.message);
+      return updateFallback();
+    }
+    throw err;
   }
 }
 
@@ -497,7 +528,8 @@ export async function deletePolicy(id, userId) {
     return target || { ...current, is_active: false };
   };
 
-  if (isDbCoolingDown()) return deleteFallback();
+  const demoOnly = isDemoMode();
+  if (demoOnly && isDbCoolingDown()) return deleteFallback();
 
   try {
     const result = await db.query(
@@ -511,8 +543,11 @@ export async function deletePolicy(id, userId) {
     return result.rows[0];
   } catch (err) {
     markDbFailure(err);
-    console.warn('[locationPolicyService] deletePolicy fallback:', err.message);
-    return deleteFallback();
+    if (demoOnly) {
+      console.warn('[locationPolicyService] deletePolicy demo fallback:', err.message);
+      return deleteFallback();
+    }
+    throw err;
   }
 }
 
@@ -531,22 +566,25 @@ export async function assignPolicyToEmployees(employeeIds, policyId, userId) {
     await getPolicy(policyId); // validates existence
   }
 
-  if (isDbCoolingDown()) return { updated: employeeIds.length, fallback: true };
+  const demoOnly = isDemoMode();
+  if (demoOnly && isDbCoolingDown()) return { updated: employeeIds.length, fallback: true };
 
   try {
-    const placeholders = employeeIds.map((_, i) => `$${i + 1}`).join(', ');
     const result = await db.query(
-      `UPDATE employees SET location_policy_id = $${employeeIds.length + 1}
-       WHERE id IN (${placeholders})`,
-      [...employeeIds, policyId || null]
+      `UPDATE employees SET location_policy_id = $1
+       WHERE employee_id = ANY($2::uuid[])`,
+      [policyId || null, employeeIds]
     );
     markDbSuccess();
 
     return { updated: result.rowCount };
   } catch (err) {
     markDbFailure(err);
-    console.warn('[locationPolicyService] assignPolicyToEmployees fallback:', err.message);
-    return { updated: employeeIds.length, fallback: true };
+    if (demoOnly) {
+      console.warn('[locationPolicyService] assignPolicyToEmployees demo fallback:', err.message);
+      return { updated: employeeIds.length, fallback: true };
+    }
+    throw err;
   }
 }
 
@@ -557,22 +595,26 @@ export async function assignPolicyToEmployees(employeeIds, policyId, userId) {
  * @returns {Promise<object|null>}
  */
 export async function getPolicyForEmployee(employeeId) {
-  if (isDbCoolingDown()) return null;
+  const demoOnly = isDemoMode();
+  if (demoOnly && isDbCoolingDown()) return null;
 
   try {
     const result = await db.query(
       `SELECT lp.*
        FROM employees e
        JOIN payroll_location_policies lp ON lp.id = e.location_policy_id
-       WHERE e.id = $1 AND lp.is_active = TRUE`,
+       WHERE e.employee_id = $1 AND lp.is_active = TRUE`,
       [employeeId]
     );
     markDbSuccess();
     return result.rows[0] || null;
   } catch (err) {
     markDbFailure(err);
-    console.warn('[locationPolicyService] getPolicyForEmployee fallback:', err.message);
-    return null;
+    if (demoOnly) {
+      console.warn('[locationPolicyService] getPolicyForEmployee demo fallback:', err.message);
+      return null;
+    }
+    throw err;
   }
 }
 
@@ -582,7 +624,8 @@ export async function getPolicyForEmployee(employeeId) {
  * @returns {Promise<object[]>}
  */
 export async function getPolicyHistory(policyId) {
-  if (isDbCoolingDown()) return fallbackHistory.get(policyId) || [];
+  const demoOnly = isDemoMode();
+  if (demoOnly && isDbCoolingDown()) return fallbackHistory.get(policyId) || [];
 
   try {
     const result = await db.query(
@@ -595,8 +638,11 @@ export async function getPolicyHistory(policyId) {
     return result.rows;
   } catch (err) {
     markDbFailure(err);
-    console.warn('[locationPolicyService] getPolicyHistory fallback:', err.message);
-    return fallbackHistory.get(policyId) || [];
+    if (demoOnly) {
+      console.warn('[locationPolicyService] getPolicyHistory demo fallback:', err.message);
+      return fallbackHistory.get(policyId) || [];
+    }
+    throw err;
   }
 }
 

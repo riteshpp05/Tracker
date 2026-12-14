@@ -72,21 +72,54 @@ export const AuthProvider = ({ children }) => {
   const [isLoading, setIsLoading] = useState(true);
   const navigate = useNavigate(); // ← Added for logout navigation
 
-  // Rehydrate from localStorage on first load
+  // Rehydrate from localStorage and verify active token against /auth/me
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(TOKEN_KEYS.user);
-      if (raw) {
-        const parsedUser = JSON.parse(raw);
-        const normalized = normalizeUser(parsedUser);
-        setUser(normalized);
+    let active = true;
+
+    async function hydrateSession() {
+      const accessToken = localStorage.getItem(TOKEN_KEYS.access);
+      try {
+        const raw = localStorage.getItem(TOKEN_KEYS.user) || localStorage.getItem("user");
+        if (raw && accessToken) {
+          const normalized = normalizeUser(JSON.parse(raw));
+          if (active) setUser(normalized);
+        }
+      } catch (error) {
+        if (import.meta.env.DEV) {
+          console.warn("[Auth] Failed to parse stored session:", error);
+        }
       }
-    } catch (error) {
-      if (import.meta.env.DEV) {
-        console.warn("[Auth] Failed to parse stored session:", error);
+
+      if (accessToken) {
+        try {
+          const verifiedUser = await authService.getCurrentSessionUser();
+          if (active && verifiedUser) {
+            const normalizedVerified = normalizeUser(verifiedUser);
+            localStorage.setItem(TOKEN_KEYS.user, JSON.stringify(normalizedVerified));
+            setUser(normalizedVerified);
+          }
+        } catch (err) {
+          const status = err?.response?.status;
+          if (active && (status === 401 || status === 403)) {
+            localStorage.removeItem(TOKEN_KEYS.access);
+            localStorage.removeItem(TOKEN_KEYS.refresh);
+            localStorage.removeItem(TOKEN_KEYS.user);
+            localStorage.removeItem("user");
+            setAuthToken(null);
+            setUser(null);
+          }
+        }
+      } else if (active) {
+        setUser(null);
       }
+
+      if (active) setIsLoading(false);
     }
-    setIsLoading(false);
+
+    hydrateSession();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const login = async (credentials) => {
@@ -122,6 +155,7 @@ export const AuthProvider = ({ children }) => {
       localStorage.removeItem(TOKEN_KEYS.access);
       localStorage.removeItem(TOKEN_KEYS.refresh);
       localStorage.removeItem(TOKEN_KEYS.user);
+      localStorage.removeItem("user");
       setAuthToken(null);
 
       // Clear API Cache on Logout

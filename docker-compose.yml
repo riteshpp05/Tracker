@@ -4,17 +4,25 @@ services:
     container_name: timetrak-db
     restart: unless-stopped
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: timetrakpro
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_db_password}
+      POSTGRES_DB: ${POSTGRES_DB:-timetrakpro}
     ports:
       - "5435:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./database/01-shende-core-schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
       - ./database/02-seed-data.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+      - ./database/03-payroll-schema.sql:/docker-entrypoint-initdb.d/03-payroll.sql:ro
+      - ./database/04-cloudstine-enterprise-features.sql:/docker-entrypoint-initdb.d/04-enterprise.sql:ro
+      - ./database/05-system-settings.sql:/docker-entrypoint-initdb.d/05-settings.sql:ro
+      - ./database/06-payroll-audit-hardening.sql:/docker-entrypoint-initdb.d/06-payroll-hardening.sql:ro
+      - ./database/07-location-policy-schema.sql:/docker-entrypoint-initdb.d/07-location-policies.sql:ro
+      - ./database/08-v3-production-schema.sql:/docker-entrypoint-initdb.d/08-v3-production.sql:ro
+      - ./database/09-recruitment-careers-lifecycle.sql:/docker-entrypoint-initdb.d/09-recruitment.sql:ro
+      - ./database/10-production-hardening.sql:/docker-entrypoint-initdb.d/10-hardening.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d timetrakpro"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-timetrakpro}"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -27,17 +35,19 @@ services:
     restart: unless-stopped
     environment:
       PORT: 5000
-      NODE_ENV: production
+      NODE_ENV: ${NODE_ENV:-production}
+      DEMO_MODE: ${DEMO_MODE:-false}
+      TZ: ${TZ:-Asia/Kolkata}
       DB_HOST: db
       DB_PORT: 5432
-      DB_NAME: timetrakpro
-      DB_USER: postgres
-      DB_PASSWORD: postgres
-      JWT_SECRET: super_secret_jwt_key_timesheet_2024
-      JWT_REFRESH_SECRET: super_secret_jwt_refresh_key_timesheet_2024
-      JWT_EXPIRE: 1d
-      JWT_REFRESH_EXPIRE: 7d
-      FRONTEND_URL: http://localhost:3000
+      DB_NAME: ${POSTGRES_DB:-timetrakpro}
+      DB_USER: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-change_me_db_password}
+      JWT_SECRET: ${JWT_SECRET:?Set a strong random JWT_SECRET in .env}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?Set a distinct strong random JWT_REFRESH_SECRET in .env}
+      JWT_EXPIRE: ${JWT_EXPIRE:-8h}
+      JWT_REFRESH_EXPIRE: ${JWT_REFRESH_EXPIRE:-7d}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
     ports:
       - "5000:5000"
     depends_on:
@@ -51,7 +61,7 @@ services:
     container_name: timetrak-frontend
     restart: unless-stopped
     ports:
-      - "3000:80"
+      - "3000:8080"
     depends_on:
       - backend
 

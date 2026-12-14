@@ -29,6 +29,7 @@ const INITIAL_PAGINATION = {
 export function AdminReports() {
   const { user } = useAuth();
   const isAdmin = user?.role === "ADMIN";
+  const isManager = user?.role === "MANAGER";
 
   // ── State ────────────────────────────────────────────────────
   const [filters, setFilters] = useState(INITIAL_FILTERS);
@@ -274,6 +275,7 @@ export function AdminReports() {
         exportMode={exportMode}
         headerData={headerReportData}
         loadingHeader={loadingHeader}
+        isManager={isManager}
       />
     </div>
   );

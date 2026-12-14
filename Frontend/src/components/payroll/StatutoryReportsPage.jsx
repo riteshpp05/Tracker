@@ -139,18 +139,23 @@ export const StatutoryReportsPage = () => {
   });
   const deptList = Object.values(deptMap);
 
-  // CSV Export Generators
+  // CSV Export Generators (Blob-backed with formula-injection neutralization)
   const exportCsv = (filename, rows) => {
-    const csvContent =
-      "data:text/csv;charset=utf-8," +
-      rows.map((e) => e.map((val) => `"${String(val).replace(/"/g, '""')}"`).join(",")).join("\n");
-    const encodedUri = encodeURI(csvContent);
+    const sanitizeCsvCell = (val) => {
+      const str = String(val ?? "");
+      const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
+    const csvContent = rows.map((e) => e.map(sanitizeCsvCell).join(",")).join("\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = window.URL.createObjectURL(blob);
     const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
+    link.href = url;
     link.setAttribute("download", filename);
     document.body.appendChild(link);
     link.click();
     link.remove();
+    setTimeout(() => window.URL.revokeObjectURL(url), 2000);
   };
 
   const handleExportEpf = () => {

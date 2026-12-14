@@ -55,16 +55,18 @@ export const updateSetting = async (req, res) => {
   }
 };
 
+import { isDemoMode } from "../config/auth.js";
+
 // Bulk update settings
 export const bulkUpdateSettings = async (req, res) => {
+  const { settings } = req.body || {};
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) {
+    return res.status(400).json({ error: 'Settings object is required' });
+  }
+
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-
-    const { settings } = req.body;
-    if (!settings || typeof settings !== 'object') {
-      return res.status(400).json({ error: 'Settings object is required' });
-    }
 
     for (const [key, value] of Object.entries(settings)) {
       await client.query(
@@ -72,14 +74,14 @@ export const bulkUpdateSettings = async (req, res) => {
          VALUES ($1, $2, NOW())
          ON CONFLICT (setting_key) DO UPDATE
          SET setting_value = $2, updated_at = NOW()`,
-        [key, value]
+        [key, String(value)]
       );
     }
 
     await client.query('COMMIT');
     res.json({ message: 'Settings updated successfully' });
   } catch (error) {
-    await client.query('ROLLBACK');
+    await client.query('ROLLBACK').catch(() => {});
     console.error('Bulk update settings error:', error);
     res.status(500).json({ error: 'Failed to update settings' });
   } finally {
@@ -105,12 +107,21 @@ export const getWorkingHoursPolicy = async (req, res) => {
     if (Object.keys(policy).length > 0) {
       return res.json(policy);
     }
+    return res.json({
+      max_hours_per_day: 9,
+      max_hours_per_week: 45,
+      working_days_per_week: 5,
+    });
   } catch (error) {
-    console.warn('Get working hours policy error, using defaults:', error.message);
+    if (isDemoMode()) {
+      console.warn('Get working hours policy demo fallback:', error.message);
+      return res.json({
+        max_hours_per_day: 9,
+        max_hours_per_week: 45,
+        working_days_per_week: 5,
+      });
+    }
+    console.error('Get working hours policy error:', error);
+    return res.status(500).json({ error: 'Failed to fetch working hours policy' });
   }
-  return res.json({
-    max_hours_per_day: 9,
-    max_hours_per_week: 45,
-    working_days_per_week: 5,
-  });
 };

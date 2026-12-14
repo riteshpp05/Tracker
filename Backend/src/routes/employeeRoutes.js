@@ -14,6 +14,7 @@ import {
   authenticateToken,
   authorizeRoles,
 } from "../middleware/authMiddleware.js";
+import { validateSelfOrAdmin } from "../middleware/roleAuthMiddleware.js";
 import protectSuperAdmin from "../middleware/protectSuperAdmin.js"; // NEW LINE
 
 const router = express.Router();
@@ -40,6 +41,10 @@ router.get("/managers", authorizeRoles(["ADMIN", "HR", "MANAGER"]), getManagers)
 router.get(
   "/manager/:managerId",
   authorizeRoles(["ADMIN", "HR", "MANAGER"]),
+  (req, res, next) => {
+    if (req.user.role === "HR") return next();
+    return validateSelfOrAdmin(req, res, next);
+  },
   getEmployeesByManager
 );
 
@@ -68,7 +73,7 @@ router.get("/:id", getEmployeeById);
 router.post("/", authorizeRoles(["ADMIN", "HR"]), createEmployee);
 
 // Update employee (ADMIN, HR)
-router.put("/:id", authorizeRoles(["ADMIN", "HR"]), updateEmployee);
+router.put("/:id", authorizeRoles(["ADMIN", "HR"]), protectSuperAdmin, updateEmployee);
 
 // Deactivate employee (ADMIN, HR)
 router.delete(

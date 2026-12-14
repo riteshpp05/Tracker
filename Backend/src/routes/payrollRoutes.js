@@ -139,5 +139,10 @@ router.get(
   authorizeRoles(["ADMIN", "HR"]),
   bulkImportController.listStagedRecords
 );
+router.post(
+  "/bulk-import/promote",
+  authorizeRoles(["ADMIN", "HR"]),
+  bulkImportController.promoteStagedRecords
+);
 
 export default router;

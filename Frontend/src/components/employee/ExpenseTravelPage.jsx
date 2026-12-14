@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
+import { sanitizeHttpUrl } from "../../utils/url";
 
 const EXPENSE_CATEGORIES = [
   "Travel & Flights",
@@ -346,11 +347,11 @@ export default function ExpenseTravelPage() {
                         </td>
                         <td className="py-3 px-4 max-w-sm truncate text-slate-600 dark:text-slate-400">
                           {claim.description}
-                          {claim.receipt_url && (
+                          {sanitizeHttpUrl(claim.receipt_url) && (
                             <a
-                              href={claim.receipt_url}
+                              href={sanitizeHttpUrl(claim.receipt_url)}
                               target="_blank"
-                              rel="noreferrer"
+                              rel="noopener noreferrer"
                               className="text-[#635BFF] ml-2 inline-flex items-center gap-0.5"
                             >
                               Receipt <ExternalLink className="w-2.5 h-2.5" />

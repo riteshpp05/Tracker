@@ -706,16 +706,15 @@ export const updateManagerScope = async (req, res) => {
     const scope = checkQuery.rows[0];
     const oldBillableMinutes = Number(scope.billable_hours);
 
-    // // Authorization check
-    // if (requestingUserRole === "MANAGER") {
-    //   // Manager can only update their own scope
-    //   if (scope.manager_id !== requestingUserId) {
-    //     return res.status(403).json({
-    //       error: "You can only update your own assignments",
-    //     });
-    //   }
-    // }
-    // Admin can update any scope (no additional check needed)
+    // Authorization check: Manager can only update their own scope
+    if (requestingUserRole === "MANAGER") {
+      if (String(scope.manager_id).toLowerCase() !== String(requestingUserId || "").toLowerCase()) {
+        return res.status(403).json({
+          error: "You can only update your own ticket scope assignments",
+        });
+      }
+    }
+    // Admin can update any scope
 
     // Validate total hours don't exceed ticket budget
     const othersHoursQuery = await pool.query(

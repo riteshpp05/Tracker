@@ -1,4 +1,5 @@
 import pool from "../config/database.js";
+import { authorizeRoles } from "./authMiddleware.js";
 
 /**
  * ============================================
@@ -56,30 +57,7 @@ function extractDateString(dateInput) {
  * Checks if authenticated user has one of the required roles
  * @param {...string} allowedRoles - Roles allowed to access route (ADMIN, MANAGER, EMPLOYEE)
  */
-export const authorize = (...allowedRoles) => {
-  return (req, res, next) => {
-    // Check if user is authenticated (set by authMiddleware)
-    if (!req.user) {
-      return res.status(401).json({
-        error: "Authentication required",
-        message: "Please log in to access this resource",
-      });
-    }
-
-    // Check if user's role is in allowed roles
-    if (!allowedRoles.includes(req.user.role)) {
-      return res.status(403).json({
-        error: "Access denied",
-        message: "You do not have permission to access this resource",
-        requiredRoles: allowedRoles,
-        userRole: req.user.role,
-      });
-    }
-
-    // User is authorized, proceed to next middleware/controller
-    next();
-  };
-};
+export const authorize = (...allowedRoles) => authorizeRoles(...allowedRoles);
 
 /**
  * Self or Admin Access Validation
@@ -143,11 +121,14 @@ export const validateManagerProjectAccess = async (req, res, next) => {
       });
     }
 
-    // Check if manager is assigned to this project
+    // Check if manager is assigned to this project (supports both legacy and active tables)
     const result = await pool.query(
-      `SELECT 1 
-       FROM project_manager_assignment 
-       WHERE manager_id = $1 AND project_id = $2`,
+      `SELECT 1 FROM project_manager_assignment
+       WHERE manager_id = $1 AND project_id = $2 AND COALESCE(is_active, TRUE) = TRUE
+       UNION ALL
+       SELECT 1 FROM project_assignments
+       WHERE manager_id = $1 AND project_id = $2 AND COALESCE(is_active, TRUE) = TRUE
+       LIMIT 1`,
       [managerId, projectId]
     );
 
@@ -304,14 +285,14 @@ export const validateTimesheetOwnership = async (req, res, next) => {
 
     // Check if entry exists and belongs to user
     const result = await pool.query(
-      `SELECT employee_id, status 
-       FROM daily_timesheet_entries 
-       WHERE entry_id = $1`,
+      `SELECT d.employee_id, ts.name AS status_name
+       FROM daily_timesheet_entries d
+       JOIN timesheet_status ts ON ts.id = d.status
+       WHERE d.entry_id = $1`,
       [entryId]
     );
 
     if (result.rows.length === 0) {
-      console.log("Entry not found:", entryId);
       return res.status(404).json({
         error: "Entry not found",
         message: "Timesheet entry does not exist",
@@ -322,32 +303,26 @@ export const validateTimesheetOwnership = async (req, res, next) => {
 
     // Check ownership
     if (entry.employee_id !== userId) {
-      console.log("Ownership mismatch:", {
-        entryOwner: entry.employee_id,
-        requestingUser: userId,
-      });
       return res.status(403).json({
         error: "Access denied",
         message: "You can only modify your own timesheet entries",
       });
     }
 
-    // Check if entry is in editable state
-    // IMPORTANT: Allow editing of Manager_Rejected entries
     const nonEditableStatuses = [
       "Submitted",
       "Pending_Admin",
       "Manager_Approved",
       "Admin_Approved",
-      // Note: Manager_Rejected and Admin_Rejected ARE editable (so user can fix and resubmit)
+      "Approved",
+      "Locked",
     ];
 
-    if (nonEditableStatuses.includes(entry.status)) {
-      console.log("Entry not editable:", entry.status);
+    if (nonEditableStatuses.includes(entry.status_name)) {
       return res.status(403).json({
         error: "Cannot modify entry",
-        message: `Entries with status '${entry.status}' cannot be modified`,
-        currentStatus: entry.status,
+        message: `Entries with status '${entry.status_name}' cannot be modified`,
+        currentStatus: entry.status_name,
       });
     }
 
@@ -523,9 +498,12 @@ export const validateAssignmentAuthority = async (req, res, next) => {
     // MANAGER: Can only assign tickets from their assigned projects
     if (assignerRole === "MANAGER") {
       const result = await pool.query(
-        `SELECT 1
-         FROM project_manager_assignment
-         WHERE manager_id = $1 AND project_id = $2`,
+        `SELECT 1 FROM project_manager_assignment
+         WHERE manager_id = $1 AND project_id = $2 AND COALESCE(is_active, TRUE) = TRUE
+         UNION ALL
+         SELECT 1 FROM project_assignments
+         WHERE manager_id = $1 AND project_id = $2 AND COALESCE(is_active, TRUE) = TRUE
+         LIMIT 1`,
         [assignerId, projectId]
       );
 

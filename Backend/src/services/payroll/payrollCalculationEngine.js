@@ -1,5 +1,40 @@
 // Backend/src/services/payroll/payrollCalculationEngine.js
 import statutoryRulesService from "./statutoryRulesService.js";
+import ctcReconciliationEngine from "./ctcReconciliationEngine.js";
+
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function parseYmdParts(value) {
+  if (!value) return null;
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return null;
+    return [value.getFullYear(), value.getMonth() + 1, value.getDate()];
+  }
+  const match = String(value).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (match) {
+    return [Number(match[1]), Number(match[2]), Number(match[3])];
+  }
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return [parsed.getFullYear(), parsed.getMonth() + 1, parsed.getDate()];
+}
+
+function ymdToInt(y, m, d) {
+  return y * 10000 + m * 100 + d;
+}
+
+function countScheduledWorkingDaysBetween(year, month, startDay, endDay, holidaySet) {
+  if (endDay < startDay) return 0;
+  let count = 0;
+  for (let day = startDay; day <= endDay; day++) {
+    const dow = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+    if (dow === 0) continue; // Sunday off
+    const ymd = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    if (holidaySet && holidaySet.has(ymd)) continue;
+    count += 1;
+  }
+  return count;
+}
 
 /**
  * Deterministic Payroll Calculation Engine
@@ -114,9 +149,11 @@ class PayrollCalculationEngine {
     employee,
     assignment,
     structureItems = [],
+    locationPolicy = null,
     totalWorkingDays = 30,
     prorationBasis = "CALENDAR_DAYS",
     scheduledWorkingDays = null,
+    holidaySet = null,
     isHourly = false,
     standardMonthlyHours = 160,
     lwpDays = 0,
@@ -131,51 +168,101 @@ class PayrollCalculationEngine {
     joinDate = null,
     exitDate = null,
   }) {
+    const monthNum = Math.min(12, Math.max(1, Number(month) || 1));
+    const yearNum = Number(year) || 2026;
     const calendarDays = Math.max(1, Number(totalWorkingDays) || 30);
-    const denominatorDays = prorationBasis === "SCHEDULED_WORKING_DAYS" && scheduledWorkingDays
-      ? Math.max(1, Number(scheduledWorkingDays))
-      : calendarDays;
+    const effectiveBasis = locationPolicy?.working_days_mode || prorationBasis || "CALENDAR_DAYS";
+    const denominatorDays =
+      effectiveBasis === "SCHEDULED_WORKING_DAYS" && scheduledWorkingDays
+        ? Math.max(1, Number(scheduledWorkingDays))
+        : effectiveBasis === "FIXED_26_DAYS"
+          ? 26
+          : calendarDays;
 
-    // ── Mid-month joiner / leaver proration ─────────────────────────────
-    let eligibleDays = calendarDays; // default: full month
-    const periodStart = new Date(year, month - 1, 1);
-    const periodEnd   = new Date(year, month - 1, calendarDays);
+    // ── Timezone-safe mid-month joiner / leaver / non-active proration ──────
+    const periodStartInt = ymdToInt(yearNum, monthNum, 1);
+    const periodEndInt = ymdToInt(yearNum, monthNum, calendarDays);
+    let startDay = 1;
+    let endDay = calendarDays;
+    let eligibleCalendarDays = calendarDays;
+    let joinedMidMonthDay = null;
+    let exitedMidMonthDay = null;
 
     const resolvedJoinDate = joinDate || employee?.doj;
-    if (resolvedJoinDate) {
-      const jDate = new Date(resolvedJoinDate);
-      if (!isNaN(jDate) && jDate > periodStart) {
-        const joinDay = Math.min(jDate.getDate(), calendarDays);
-        eligibleDays = Math.min(eligibleDays, calendarDays - joinDay + 1);
+    const joinParts = parseYmdParts(resolvedJoinDate);
+    if (joinParts) {
+      const joinInt = ymdToInt(...joinParts);
+      if (joinInt > periodEndInt) {
+        eligibleCalendarDays = 0;
+        startDay = calendarDays + 1;
+      } else if (joinInt > periodStartInt) {
+        startDay = Math.min(calendarDays, Math.max(1, joinParts[2]));
+        joinedMidMonthDay = startDay;
       }
     }
 
     const resolvedExitDate = exitDate || employee?.separation_date;
-    if (resolvedExitDate) {
-      const eDate = new Date(resolvedExitDate);
-      if (!isNaN(eDate) && eDate < periodEnd) {
-        const exitDay = Math.max(eDate.getDate(), 1);
-        eligibleDays = Math.min(eligibleDays, exitDay);
+    const exitParts = parseYmdParts(resolvedExitDate);
+    if (exitParts) {
+      const exitInt = ymdToInt(...exitParts);
+      if (exitInt < periodStartInt) {
+        eligibleCalendarDays = 0;
+        endDay = 0;
+      } else if (exitInt < periodEndInt) {
+        endDay = Math.min(calendarDays, Math.max(1, exitParts[2]));
+        exitedMidMonthDay = endDay;
       }
     }
 
-    eligibleDays = Math.max(0, Math.min(eligibleDays, calendarDays));
+    if (eligibleCalendarDays > 0) {
+      eligibleCalendarDays = Math.max(0, endDay - startDay + 1);
+    }
+
+    const holidayYmdSet = holidaySet instanceof Set
+      ? holidaySet
+      : Array.isArray(holidaySet)
+        ? new Set(holidaySet)
+        : null;
+
+    let eligibleWorkingDays;
+    if (eligibleCalendarDays === 0) {
+      eligibleWorkingDays = 0;
+    } else if (effectiveBasis === "SCHEDULED_WORKING_DAYS" && scheduledWorkingDays) {
+      if (startDay === 1 && endDay === calendarDays) {
+        eligibleWorkingDays = denominatorDays;
+      } else if (holidayYmdSet) {
+        eligibleWorkingDays = Math.min(
+          denominatorDays,
+          countScheduledWorkingDaysBetween(yearNum, monthNum, startDay, endDay, holidayYmdSet)
+        );
+      } else {
+        eligibleWorkingDays = Math.round(denominatorDays * (eligibleCalendarDays / calendarDays));
+      }
+    } else if (effectiveBasis === "FIXED_26_DAYS") {
+      eligibleWorkingDays =
+        startDay === 1 && endDay === calendarDays
+          ? 26
+          : Math.min(26, Math.round(26 * (eligibleCalendarDays / calendarDays)));
+    } else {
+      eligibleWorkingDays = eligibleCalendarDays;
+    }
 
     const workingDays = denominatorDays;
-    const lwp = Math.min(eligibleDays, Math.max(0, Number(lwpDays) || 0));
-    const paymentDays = Math.max(0, eligibleDays - lwp);
+    const lwp = Math.min(eligibleWorkingDays, Math.max(0, Number(lwpDays) || 0));
+    const paymentDays = Math.max(0, eligibleWorkingDays - lwp);
 
     // Proration factor: Salaried vs Hourly
     let prorationFactor;
     if (isHourly) {
-      // For hourly policy: compensation strictly tracks timesheet hours against target
       const loggedHours = Math.max(0, Number(timesheetHours) || 0);
       const targetHours = Math.max(1, Number(standardMonthlyHours) || 160);
       prorationFactor = loggedHours / targetHours;
     } else {
-      // For salaried policy: project timesheet hours do NOT automatically deduct pay.
-      // Pay is based purely on calendar/working days minus approved LOP.
-      prorationFactor = workingDays > 0 ? (paymentDays / workingDays) : 1;
+      prorationFactor = eligibleWorkingDays === 0
+        ? 0
+        : workingDays > 0
+          ? paymentDays / workingDays
+          : 1;
     }
 
     // Build proration note for transparency
@@ -184,12 +271,14 @@ class PayrollCalculationEngine {
       if (isHourly) {
         parts.push(`Hourly policy: ${Number(timesheetHours) || 0}/${standardMonthlyHours} hrs`);
       } else {
-        if (eligibleDays < calendarDays) {
-          if (resolvedJoinDate && new Date(resolvedJoinDate) > periodStart) {
-            parts.push(`Joined ${new Date(resolvedJoinDate).getDate()} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][month-1]}`);
+        if (eligibleCalendarDays === 0) {
+          parts.push("Not active in pay period");
+        } else {
+          if (joinedMidMonthDay !== null) {
+            parts.push(`Joined ${joinedMidMonthDay} ${SHORT_MONTHS[monthNum - 1]}`);
           }
-          if (resolvedExitDate && new Date(resolvedExitDate) < periodEnd) {
-            parts.push(`Last day ${new Date(resolvedExitDate).getDate()} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][month-1]}`);
+          if (exitedMidMonthDay !== null) {
+            parts.push(`Last day ${exitedMidMonthDay} ${SHORT_MONTHS[monthNum - 1]}`);
           }
         }
         if (lwp > 0) parts.push(`${lwp} LOP day(s)`);
@@ -197,8 +286,52 @@ class PayrollCalculationEngine {
       return parts.length > 0 ? parts.join(", ") : "Full attendance";
     })();
 
+    const complianceAdvisories = [];
     const baseMonthlySalary = Number(assignment?.base_monthly_salary) || 0;
-    const ctcAnnual = Number(assignment?.ctc_annual) || (baseMonthlySalary * 12 * 2);
+    let effectiveStructureItems = Array.isArray(structureItems) ? structureItems : [];
+    let resolvedUnproratedBasic = baseMonthlySalary;
+
+    // Mode A Net-to-CTC decomposition when employee uses Location Policy without custom structure items
+    if (
+      effectiveStructureItems.length === 0 &&
+      locationPolicy &&
+      assignment?.calculation_mode === "MODE_A_NET_TO_CTC" &&
+      Number(assignment?.target_net_monthly) > 0
+    ) {
+      const decomposed = ctcReconciliationEngine.decomposeFromNetSalary({
+        netSalary: Number(assignment.target_net_monthly),
+        policy: locationPolicy,
+        month: monthNum,
+        gender: employee?.gender || "Male",
+        useGrossForPt: true,
+      });
+      const compMap = decomposed.earnings || {};
+      resolvedUnproratedBasic = Number(compMap.basic) || baseMonthlySalary;
+      const derivedItems = [
+        { code: "DA", name: "Dearness Allowance", type: "EARNING", val: compMap.da, dep: true },
+        { code: "HRA", name: "House Rent Allowance", type: "EARNING", val: compMap.hra, dep: true },
+        { code: "WASHING_ALLOWANCE", name: "Washing Allowance", type: "EARNING", val: compMap.washing, dep: true },
+        { code: "EDUCATION_ALLOWANCE", name: "Education Allowance", type: "EARNING", val: compMap.education, dep: true },
+        { code: "CONVEYANCE", name: "Conveyance Allowance", type: "EARNING", val: compMap.conveyance, dep: true },
+        { code: "MEDICAL_ALLOWANCE", name: "Medical Allowance", type: "EARNING", val: compMap.medical, dep: true },
+        { code: "BOOKS_PERIODICALS", name: "Books & Periodicals", type: "EARNING", val: compMap.books, dep: true },
+        { code: "SPECIAL_ALLOWANCE", name: "Special Allowance", type: "EARNING", val: compMap.otherAllowance, dep: true },
+      ]
+        .filter((d) => Number(d.val) > 0)
+        .map((d) => ({
+          code: d.code,
+          name: d.name,
+          type: d.type,
+          calculation_type: "FIXED_AMOUNT",
+          percentage_or_amount: Number(d.val),
+          depends_on_payment_days: d.dep,
+          is_statutory: false,
+          description: `Policy-derived component (${locationPolicy.code})`,
+        }));
+      effectiveStructureItems = derivedItems;
+    }
+
+    const ctcAnnual = Number(assignment?.ctc_annual) || (resolvedUnproratedBasic * 12);
 
     // Track computed line items
     const earningsItems = [];
@@ -206,8 +339,8 @@ class PayrollCalculationEngine {
     const employerContributionItems = [];
 
     // 1. Calculate Earnings
-    let unproratedBasic = baseMonthlySalary;
-    let proratedBasic = this.round(unproratedBasic * prorationFactor);
+    const unproratedBasic = resolvedUnproratedBasic;
+    const proratedBasic = this.round(unproratedBasic * prorationFactor);
 
     // Add Basic line item
     earningsItems.push({
@@ -217,18 +350,22 @@ class PayrollCalculationEngine {
       unproratedAmount: unproratedBasic,
       amount: proratedBasic,
       dependsOnPaymentDays: true,
+      isTaxApplicable: true,
       isStatutory: false,
       notes: `Pro-rated ${paymentDays}/${workingDays} days — ${prorationNote}`,
     });
 
     // Process other earnings defined in structure
-    for (const item of structureItems) {
+    for (const item of effectiveStructureItems) {
       if (item.type !== "EARNING" || item.code === "BASIC") continue;
 
       let unproratedAmount = 0;
       if (item.calculation_type === "PERCENTAGE_OF_BASIC") {
         const pct = Number(item.percentage_or_amount) || 0;
         unproratedAmount = Math.round(unproratedBasic * (pct / 100));
+      } else if (item.calculation_type === "PERCENTAGE_OF_CTC") {
+        const pct = Number(item.percentage_or_amount) || 0;
+        unproratedAmount = Math.round((ctcAnnual / 12) * (pct / 100));
       } else {
         unproratedAmount = Number(item.percentage_or_amount) || 0;
       }
@@ -236,6 +373,11 @@ class PayrollCalculationEngine {
       const amount = item.depends_on_payment_days !== false
         ? this.round(unproratedAmount * prorationFactor)
         : unproratedAmount;
+
+      const noteText =
+        item.calculation_type === "PERCENTAGE_OF_BASIC"
+          ? `${Number(item.percentage_or_amount) || 0}% of Basic salary`
+          : item.description || "";
 
       earningsItems.push({
         componentId: item.component_id,
@@ -245,8 +387,9 @@ class PayrollCalculationEngine {
         unproratedAmount,
         amount,
         dependsOnPaymentDays: item.depends_on_payment_days !== false,
+        isTaxApplicable: item.is_tax_applicable !== false,
         isStatutory: Boolean(item.is_statutory),
-        notes: item.code === "HRA" ? "50% of Basic salary" : item.description || "",
+        notes: noteText,
       });
     }
 
@@ -308,21 +451,47 @@ class PayrollCalculationEngine {
       .filter((i) => i.isTaxApplicable !== false && i.componentCode !== "EXPENSE_REIMBURSEMENT")
       .reduce((sum, item) => sum + item.amount, 0);
 
+    // Unprorated monthly fixed taxable gross (used to test statutory ₹21k ESIC coverage threshold)
+    const unproratedTaxableGross = earningsItems
+      .filter((i) => i.isTaxApplicable !== false && i.componentCode !== "EXPENSE_REIMBURSEMENT")
+      .reduce((sum, item) => sum + (Number(item.unproratedAmount) || 0), 0);
+
     // Statutory Wage for ESIC & PT excludes non-taxable business reimbursements
     const statutoryGrossPay = taxableGrossPay;
 
     // 2. Calculate Deductions (Statutory & Voluntary)
     // EPF Employee Contribution (supporting ₹15k, ₹25k, or Actual ceiling, post-2014 joiner EPS rules, and VPF)
-    const pfCeilingMode = assignment?.pf_ceiling_mode || employee?.pf_ceiling_mode || (employee?.opted_full_wage ? 'ACTUAL' : '15000');
-    const isPost2014NewMemberAboveCap = Boolean(assignment?.is_post_2014_joiner_above_cap ?? employee?.is_post_2014_joiner_above_cap);
-    const vpfAmount = Number(assignment?.vpf_amount ?? employee?.vpf_amount) || 0;
+    const pfCeilingMode =
+      assignment?.pf_ceiling_mode ||
+      employee?.pf_ceiling_mode ||
+      locationPolicy?.pf_ceiling_mode ||
+      (employee?.opted_full_wage ? "ACTUAL" : "15000");
+    const isPost2014NewMemberAboveCap = Boolean(
+      assignment?.is_post_2014_joiner_above_cap ??
+        employee?.is_post_2014_joiner_above_cap ??
+        employee?.pf_member_joined_after_sep_2014
+    );
+    const epsEligibleOverride =
+      assignment?.eps_eligible_override ?? employee?.eps_eligible_override ?? null;
+    const explicitVpf = Number(assignment?.vpf_amount ?? employee?.vpf_amount) || 0;
+    const vpfPercent = Number(assignment?.vpf_percent ?? employee?.vpf_percent) || 0;
+    const vpfAmount = explicitVpf > 0 ? explicitVpf : Math.round(proratedBasic * (vpfPercent / 100));
+
     const epfBreakdown = statutoryRulesService.calculateEPF({
       basicPay: proratedBasic,
+      unproratedBasicPay: unproratedBasic,
       pfCeilingMode,
       isPost2014NewMemberAboveCap,
+      epsEligibleOverride,
       vpfAmount,
     });
-    if (structureItems.some((i) => i.code === "PF_EMPLOYEE") || true) {
+    if (epfBreakdown.complianceFlag) {
+      complianceAdvisories.push({ code: "EPF_CEILING_ADVISORY", message: epfBreakdown.complianceFlag });
+    }
+    const pfExcludedByStructure = effectiveStructureItems.some(
+      (i) => i.code === "PF_EMPLOYEE" && i.is_active === false
+    );
+    if (!pfExcludedByStructure) {
       deductionItems.push({
         componentCode: "PF_EMPLOYEE",
         componentName: "Provident Fund (Employee)",
@@ -343,15 +512,20 @@ class PayrollCalculationEngine {
       }
     }
 
-    // ESIC Employee Contribution (based on statutory gross, excluding non-taxable expense reimbursements)
-    // Rule 50 continuity: if employee was covered at start of contribution period (Apr-Sep or Oct-Mar), continues mid-period
-    const isCoveredInCurrentContributionPeriod = Boolean(assignment?.is_covered_in_contribution_period ?? employee?.is_covered_in_contribution_period);
+    // ESIC Employee Contribution (threshold evaluated on unprorated wage; deduction on earned statutory gross)
+    const isCoveredInCurrentContributionPeriod = Boolean(
+      assignment?.is_covered_in_contribution_period ??
+        assignment?.is_covered_in_current_esic_period ??
+        employee?.is_covered_in_contribution_period ??
+        employee?.esic_enrolled_in_current_period
+    );
     const esicBreakdown = statutoryRulesService.calculateESIC({
       grossPay: statutoryGrossPay,
-      month,
+      eligibilityGrossPay: unproratedTaxableGross > 0 ? unproratedTaxableGross : statutoryGrossPay,
+      month: monthNum,
       isCoveredInCurrentContributionPeriod,
     });
-    if (esicBreakdown.eligible) {
+    if (esicBreakdown.eligible && esicBreakdown.employeeESIC > 0) {
       deductionItems.push({
         componentCode: "ESIC_EMPLOYEE",
         componentName: "ESIC (Employee)",
@@ -362,29 +536,63 @@ class PayrollCalculationEngine {
       });
     }
 
-    // Maharashtra Professional Tax (PT)
-    const gender = employee.gender || "Male";
-    const ptBreakdown = statutoryRulesService.calculateProfessionalTax(statutoryGrossPay, gender, month);
+    // Professional Tax (Location policy custom/multi-state or Maharashtra default)
+    const gender = employee?.gender || "Male";
+    const ptState = locationPolicy?.state_code || employee?.pt_state || "MH";
+    const ptCustomSlabs = locationPolicy?.pt_slabs_override_json || null;
+    const ptBreakdown = Array.isArray(ptCustomSlabs) && ptCustomSlabs.length > 0
+      ? statutoryRulesService.calculateCustomPT(statutoryGrossPay, ptCustomSlabs, monthNum)
+      : statutoryRulesService.calculateMultiStatePT(statutoryGrossPay, ptState, gender, monthNum);
     if (ptBreakdown.ptAmount > 0) {
       deductionItems.push({
-        componentCode: "PT_MAHARASHTRA",
+        componentCode: ptState === "MH" ? "PT_MAHARASHTRA" : `PT_${ptState}`,
         componentName: "Professional Tax",
         type: "DEDUCTION",
         amount: ptBreakdown.ptAmount,
         isStatutory: true,
-        notes: `Maharashtra PT: ${ptBreakdown.slab}`,
+        notes: `${ptBreakdown.stateCode} PT: ${ptBreakdown.slab}`,
       });
     }
 
+    // Custom structure deductions (non-statutory deductions linked in salary structure)
+    for (const item of effectiveStructureItems) {
+      if (
+        item.type !== "DEDUCTION" ||
+        ["PF_EMPLOYEE", "VPF", "ESIC_EMPLOYEE", "PT_MAHARASHTRA", "TDS"].includes(item.code)
+      ) {
+        continue;
+      }
+      const rawAmt = item.calculation_type === "PERCENTAGE_OF_BASIC"
+        ? Math.round(unproratedBasic * ((Number(item.percentage_or_amount) || 0) / 100))
+        : Number(item.percentage_or_amount) || 0;
+      const amt = item.depends_on_payment_days !== false ? this.round(rawAmt * prorationFactor) : rawAmt;
+      if (amt > 0) {
+        deductionItems.push({
+          componentId: item.component_id,
+          componentCode: item.code,
+          componentName: item.name,
+          type: "DEDUCTION",
+          amount: amt,
+          isStatutory: Boolean(item.is_statutory),
+          notes: item.description || "Structure deduction",
+        });
+      }
+    }
+
     // Income Tax TDS (Section 192)
-    // Annual taxable projection based on taxable earnings only (never inflates tax with travel reimbursements)
-    const annualEstimatedGross = Math.max(ctcAnnual, taxableGrossPay * 12);
-    const regime = employee.tax_regime || "New";
-    const assessmentYear = employee.assessment_year || assignment?.assessment_year || "AY_2026_27";
-    const ytdDeducted = Number(employee.ytd_tax_deducted) || 0;
-    const monthNum = Number(month) || 1;
-    const fyMonthIndex = (monthNum >= 4) ? (monthNum - 4) : (monthNum + 8);
-    const remainingMonths = Math.max(1, 12 - fyMonthIndex);
+    // Annual taxable projection based strictly on employee taxable earnings (excludes employer PF/gratuity CTC)
+    const annualEstimatedGross = taxableGrossPay * 12;
+    const regime = employee?.tax_regime || locationPolicy?.default_tax_regime || "New";
+    const assessmentYear =
+      employee?.assessment_year ||
+      assignment?.assessment_year ||
+      locationPolicy?.default_assessment_year ||
+      "AY_2026_27";
+    const hasYtdTracker =
+      employee?.ytd_tax_deducted !== undefined && employee?.ytd_tax_deducted !== null;
+    const ytdDeducted = hasYtdTracker ? Number(employee.ytd_tax_deducted) || 0 : 0;
+    const fyMonthIndex = monthNum >= 4 ? monthNum - 4 : monthNum + 8;
+    const remainingMonths = hasYtdTracker ? Math.max(1, 12 - fyMonthIndex) : 12;
 
     const tdsBreakdown = statutoryRulesService.calculateTDS({
       grossAnnual: annualEstimatedGross,
@@ -401,6 +609,19 @@ class PayrollCalculationEngine {
         amount: tdsBreakdown.monthlyTDS,
         isStatutory: true,
         notes: `Sec 192 TDS (${tdsBreakdown.assessmentYear}, Annual taxable ₹${tdsBreakdown.taxableIncome.toLocaleString("en-IN")})`,
+      });
+    }
+
+    if (tdsBreakdown.monthlyTDS > 0 && !employee?.pan_number) {
+      complianceAdvisories.push({
+        code: "MISSING_PAN_SEC_206AA",
+        message: "PAN missing on taxable salary slip — verify Section 206AA (20% minimum withholding) compliance.",
+      });
+    }
+    if (!employee?.bank_account_no || !employee?.ifsc_code) {
+      complianceAdvisories.push({
+        code: "MISSING_BANK_DETAILS",
+        message: "Bank account number or IFSC missing; NEFT payout requires bank details.",
       });
     }
 
@@ -447,27 +668,57 @@ class PayrollCalculationEngine {
     const totalEmployerContributions = employerContributionItems.reduce((sum, item) => sum + item.amount, 0);
 
     // 4. Net Salary Calculation
-    const netPay = Math.max(0, grossPay - totalDeductions);
+    const rawNetPay = grossPay - totalDeductions;
+    const netPay = Math.max(0, rawNetPay);
     const roundedNetPay = this.round(netPay);
     const netPayInWords = this.numberToIndianWords(roundedNetPay);
+    if (rawNetPay < 0) {
+      complianceAdvisories.push({
+        code: "DEDUCTIONS_EXCEED_GROSS",
+        message: `Total deductions (₹${totalDeductions}) exceed gross pay (₹${grossPay}); net pay floored at ₹0.`,
+      });
+    }
+    // DB chk_salary_slips_zero_variance enforces reconciliation_variance = 0.00
+    const reconciliationVariance = rawNetPay >= 0
+      ? this.toDecimal2(grossPay - totalDeductions - netPay)
+      : 0;
+
+    if (
+      assignment?.target_net_monthly > 0 &&
+      prorationFactor === 1 &&
+      nonTaxReimbAmt === 0 &&
+      taxReimbAmt === 0 &&
+      Math.abs(roundedNetPay - Number(assignment.target_net_monthly)) > 5
+    ) {
+      complianceAdvisories.push({
+        code: "TARGET_NET_VARIANCE",
+        message: `Calculated net ₹${roundedNetPay} differs from target net ₹${assignment.target_net_monthly} (recheck structure items vs Mode A policy).`,
+      });
+    }
 
     return {
       employeeId: employee.employee_id,
       employeeCode: employee.employee_code,
       employeeName: `${employee.first_name} ${employee.last_name}`.trim(),
-      month,
-      year,
+      month: monthNum,
+      year: yearNum,
       totalWorkingDays: workingDays,
       paymentDays,
       lwpDays: lwp,
       timesheetHours: Number(timesheetHours) || 0,
       timesheetDays: Number(timesheetDays) || 0,
+      prorationBasis: effectiveBasis,
+      prorationNote,
+      taxableGrossPay,
       grossPay,
       totalDeductions,
       employerContributions: totalEmployerContributions,
       netPay,
       roundedNetPay,
       netPayInWords,
+      reconciliationVariance,
+      policySnapshot: locationPolicy ? { ...locationPolicy } : null,
+      complianceAdvisories,
       earnings: earningsItems,
       deductions: deductionItems,
       employerBreakdown: employerContributionItems,

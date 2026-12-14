@@ -36,18 +36,33 @@ export const HRDashboard = () => {
           api.get("/employees"),
         ]);
 
-        if (leaveRes.status === "fulfilled" && Array.isArray(leaveRes.value.data)) {
-          setPendingLeaves(leaveRes.value.data);
-          setStats((prev) => ({ ...prev, pendingLeaves: leaveRes.value.data.length }));
+        const leaveList = leaveRes.status === "fulfilled"
+          ? Array.isArray(leaveRes.value.data)
+            ? leaveRes.value.data
+            : leaveRes.value.data?.requests || leaveRes.value.data?.data || []
+          : null;
+        if (leaveList) {
+          setPendingLeaves(leaveList);
+          setStats((prev) => ({ ...prev, pendingLeaves: leaveList.length }));
         }
 
-        if (appRes.status === "fulfilled" && Array.isArray(appRes.value.data)) {
-          setRecentApplicants(appRes.value.data.slice(0, 5));
-          setStats((prev) => ({ ...prev, totalApplicants: appRes.value.data.length }));
+        const appList = appRes.status === "fulfilled"
+          ? Array.isArray(appRes.value.data)
+            ? appRes.value.data
+            : appRes.value.data?.applications || appRes.value.data?.data || []
+          : null;
+        if (appList) {
+          setRecentApplicants(appList.slice(0, 5));
+          setStats((prev) => ({ ...prev, totalApplicants: appList.length }));
         }
 
-        if (empRes.status === "fulfilled" && Array.isArray(empRes.value.data)) {
-          setStats((prev) => ({ ...prev, activeEmployees: empRes.value.data.length }));
+        const empList = empRes.status === "fulfilled"
+          ? Array.isArray(empRes.value.data)
+            ? empRes.value.data
+            : empRes.value.data?.employees || empRes.value.data?.data || []
+          : null;
+        if (empList) {
+          setStats((prev) => ({ ...prev, activeEmployees: empList.length }));
         }
       } catch (err) {
         console.warn("Error fetching HR dashboard data:", err);

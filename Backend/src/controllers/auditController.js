@@ -3,9 +3,32 @@ import pool from '../config/database.js';
 // Get audit logs with filters and pagination
 export const getAuditLogs = async (req, res) => {
   try {
-    const { startDate, endDate, action, actorId, limit = 100, offset = 0 } = req.query;
+    const { startDate, endDate, action, actorId } = req.query;
+    const limit = Math.min(Math.max(1, parseInt(req.query.limit, 10) || 100), 500);
+    const offset = Math.max(0, parseInt(req.query.offset, 10) || 0);
 
-    let query = `
+    let whereClause = " WHERE 1=1";
+    const filterParams = [];
+
+    if (startDate) {
+      filterParams.push(startDate);
+      whereClause += ` AND al.created_at >= $${filterParams.length}`;
+    }
+    if (endDate) {
+      filterParams.push(endDate);
+      whereClause += ` AND al.created_at <= $${filterParams.length}`;
+    }
+    if (action) {
+      filterParams.push(action);
+      whereClause += ` AND al.action = $${filterParams.length}`;
+    }
+    if (actorId) {
+      filterParams.push(actorId);
+      whereClause += ` AND al.actor_id = $${filterParams.length}`;
+    }
+
+    const queryParams = [...filterParams, limit, offset];
+    const query = `
       SELECT 
         al.id,
         al.actor_id,
@@ -19,42 +42,21 @@ export const getAuditLogs = async (req, res) => {
         al.created_at
       FROM audit_logs al
       LEFT JOIN employees e ON al.actor_id = e.employee_id
-      WHERE 1=1
+      ${whereClause}
+      ORDER BY al.created_at DESC
+      LIMIT $${filterParams.length + 1} OFFSET $${filterParams.length + 2}
     `;
-    const params = [];
 
-    if (startDate) {
-      params.push(startDate);
-      query += ` AND al.created_at >= $${params.length}`;
-    }
-    if (endDate) {
-      params.push(endDate);
-      query += ` AND al.created_at <= $${params.length}`;
-    }
-    if (action) {
-      params.push(action);
-      query += ` AND al.action = $${params.length}`;
-    }
-    if (actorId) {
-      params.push(actorId);
-      query += ` AND al.actor_id = $${params.length}`;
-    }
-
-    query += ' ORDER BY al.created_at DESC';
-
-    params.push(parseInt(limit, 10));
-    query += ` LIMIT $${params.length}`;
-    params.push(parseInt(offset, 10));
-    query += ` OFFSET $${params.length}`;
-
-    const result = await pool.query(query, params);
-    const countResult = await pool.query('SELECT COUNT(*) FROM audit_logs');
+    const [result, countResult] = await Promise.all([
+      pool.query(query, queryParams),
+      pool.query(`SELECT COUNT(*) FROM audit_logs al ${whereClause}`, filterParams),
+    ]);
 
     res.json({
       logs: result.rows,
       total: parseInt(countResult.rows[0].count, 10),
-      limit: parseInt(limit, 10),
-      offset: parseInt(offset, 10),
+      limit,
+      offset,
     });
   } catch (error) {
     console.error('Get audit logs error:', error);

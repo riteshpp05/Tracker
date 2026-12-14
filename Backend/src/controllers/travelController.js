@@ -125,6 +125,10 @@ export const approveTravelRequest = async (req, res) => {
       return res.status(400).json({ error: `Travel request is already ${tr.status}.` });
     }
 
+    if (String(tr.employee_id).toLowerCase() === String(approverId).toLowerCase()) {
+      return res.status(403).json({ error: "Self-approval prohibited: you cannot approve your own travel request." });
+    }
+
     if (req.user.role === "MANAGER") {
       if (tr.module_manager_id !== approverId && tr.department !== req.user.departmentId) {
         return res.status(403).json({ error: "Access denied. You can only approve travel requests for your team or department." });
@@ -183,6 +187,10 @@ export const rejectTravelRequest = async (req, res) => {
     const tr = existingRes.rows[0];
     if (tr.status !== "Pending") {
       return res.status(400).json({ error: `Travel request is already ${tr.status}.` });
+    }
+
+    if (String(tr.employee_id).toLowerCase() === String(rejecterId).toLowerCase()) {
+      return res.status(403).json({ error: "Self-review prohibited: you cannot reject your own travel request." });
     }
 
     if (req.user.role === "MANAGER") {

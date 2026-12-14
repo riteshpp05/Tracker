@@ -2,9 +2,22 @@
 import ExcelJS from 'exceljs';
 import pool from '../config/database.js';
 
+function sanitizeExcelValue(val) {
+  if (typeof val === "string" && /^[=+\-@\t\r]/.test(val)) {
+    return `'${val}`;
+  }
+  return val;
+}
+
 export const createExcelExport = async (viewName, sheetName, fileNamePrefix) => {
+  if (!/^[a-z_][a-z0-9_.]*$/i.test(String(viewName || ""))) {
+    throw new Error("Invalid export view identifier");
+  }
+
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'TimeTrakPro';
+
+  const fileName = `${fileNamePrefix}_${new Date().toISOString().slice(0,10)}.xlsx`;
 
   // Get data from view
   const { rows } = await pool.query(`SELECT * FROM ${viewName} ORDER BY 1`);
@@ -12,7 +25,7 @@ export const createExcelExport = async (viewName, sheetName, fileNamePrefix) => 
   if (rows.length === 0) {
     const ws = workbook.addWorksheet(sheetName);
     ws.addRow(['No data available']);
-    return await workbook.xlsx.writeBuffer();
+    return { buffer: await workbook.xlsx.writeBuffer(), fileName };
   }
 
   const ws = workbook.addWorksheet(sheetName);
@@ -34,13 +47,17 @@ export const createExcelExport = async (viewName, sheetName, fileNamePrefix) => 
     fgColor: { argb: 'FF366092' } 
   };
   
-  // Add data
-  rows.forEach(row => ws.addRow(row));
+  // Add sanitized data (prevents Excel formula injection)
+  rows.forEach((row) => {
+    const cleanRow = {};
+    for (const [k, v] of Object.entries(row)) {
+      cleanRow[k] = sanitizeExcelValue(v);
+    }
+    ws.addRow(cleanRow);
+  });
   
   // Freeze header
   ws.views = [{ state: 'frozen', ySplit: 1 }];
-  
-  const fileName = `${fileNamePrefix}_${new Date().toISOString().slice(0,10)}.xlsx`;
   
   return { buffer: await workbook.xlsx.writeBuffer(), fileName };
 };

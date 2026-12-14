@@ -1,5 +1,6 @@
 import pool from "../config/database.js";
 import bcrypt from "bcryptjs";
+import crypto from "crypto";
 
 // GET /api/recruitment/jobs
 export const getAllRecruitmentJobs = async (req, res) => {
@@ -340,13 +341,27 @@ export const onboardCandidate = async (req, res) => {
     const firstName = parts[0];
     const lastName = parts.slice(1).join(" ") || "Employee";
 
-    // Generate unique employee code
-    const countRes = await client.query("SELECT COUNT(*)::int AS count FROM employees");
-    const nextNum = (countRes.rows[0].count + 1).toString().padStart(3, "0");
+    // Generate unique employee code safely (avoids collision after deletions or gaps)
+    const maxCodeRes = await client.query(
+      `SELECT COALESCE(
+         MAX(NULLIF(regexp_replace(employee_code, '[^0-9]', '', 'g'), '')::int),
+         0
+       ) AS max_num
+       FROM employees
+       WHERE employee_code ~ '^SH-[0-9]+$'`
+    );
+    const nextNum = (Number(maxCodeRes.rows[0].max_num) + 1).toString().padStart(3, "0");
     const employeeCode = `SH-${nextNum}`;
 
-    // Hash password
-    const pwd = initialPassword || "Welcome@Shende2026";
+    // Resolve EMPLOYEE role ID dynamically
+    const roleRes = await client.query(
+      `SELECT id FROM user_roles WHERE UPPER(name) = 'EMPLOYEE' LIMIT 1`
+    );
+    const employeeRoleId = roleRes.rows[0]?.id || 4;
+
+    // Generate cryptographically random password if HR did not specify one
+    const generatedTempPassword = !initialPassword ? crypto.randomBytes(12).toString("base64url") : null;
+    const pwd = initialPassword || generatedTempPassword;
     const passwordHash = await bcrypt.hash(pwd, 10);
 
     // Selected or fallback location policy
@@ -354,15 +369,18 @@ export const onboardCandidate = async (req, res) => {
     const calcMode = salaryMode || salary_mode || "MODE_A_NET_TO_CTC";
     const netTarget = targetNetMonthly || target_net_monthly || 26000;
     const ctcApproved = approvedAnnualCtc || approved_annual_ctc || 420000;
+    const cleanPan = (panNumber || pan_number) ? String(panNumber || pan_number).trim().toUpperCase() : null;
+    const cleanUan = (uanNumber || uan_number) ? String(uanNumber || uan_number).trim() : null;
 
-    // Insert new employee
+    // Insert new employee (including pan_number & uan_number directly on employees table)
     const targetDept = departmentId || 3;
     const empInsertQuery = `
       INSERT INTO employees (
         employee_code, first_name, last_name, email, password_hash,
         role, department, designation, module_manager_id, phone, doj, is_active,
-        location_policy_id, calculation_mode, target_net_monthly, approved_annual_ctc
-      ) VALUES ($1, $2, $3, $4, $5, 4, $6, $7, $8, $9, CURRENT_DATE, TRUE, $10, $11, $12, $13)
+        location_policy_id, calculation_mode, target_net_monthly, approved_annual_ctc,
+        pan_number, uan_number
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, CURRENT_DATE, TRUE, $11, $12, $13, $14, $15, $16)
       RETURNING *
     `;
 
@@ -372,6 +390,7 @@ export const onboardCandidate = async (req, res) => {
       lastName,
       application.email,
       passwordHash,
+      employeeRoleId,
       targetDept,
       designation || "Engineering Associate",
       managerId || null,
@@ -380,6 +399,8 @@ export const onboardCandidate = async (req, res) => {
       calcMode,
       netTarget,
       ctcApproved,
+      cleanPan,
+      cleanUan,
     ]);
 
     const newEmp = empResult.rows[0];
@@ -396,8 +417,6 @@ export const onboardCandidate = async (req, res) => {
     );
 
     // Populate statutory profile
-    const pan = (panNumber || pan_number || "AAACS1234P").toUpperCase();
-    const uan = (uanNumber || uan_number || "100900800700");
     await client.query(
       `INSERT INTO employee_statutory_profiles (
          employee_id, pan_number, uan_number, pf_member_joined_after_sep_2014, esic_enrolled_in_current_period
@@ -405,25 +424,30 @@ export const onboardCandidate = async (req, res) => {
        ON CONFLICT (employee_id) DO UPDATE SET
          pan_number = EXCLUDED.pan_number,
          uan_number = EXCLUDED.uan_number`,
-      [newEmp.employee_id, pan, uan]
+      [newEmp.employee_id, cleanPan, cleanUan]
     );
 
     // Auto-create active salary assignment for new hire
     const baseMonthly = Math.round(Number(netTarget) * 0.5);
+    const defaultStructRes = await client.query(
+      `SELECT id FROM salary_structures WHERE is_active = TRUE ORDER BY (UPPER(code) = 'STD') DESC, id ASC LIMIT 1`
+    );
+    const structureId = defaultStructRes.rows[0]?.id || 1;
     await client.query(
       `INSERT INTO employee_salary_assignments (
          employee_id, structure_id, from_date, base_monthly_salary, ctc_annual, is_active, notes
-       ) VALUES ($1, 1, CURRENT_DATE, $2, $3, TRUE, 'Auto-provisioned on candidate onboarding')`,
-      [newEmp.employee_id, baseMonthly, ctcApproved]
+       ) VALUES ($1, $2, CURRENT_DATE, $3, $4, TRUE, 'Auto-provisioned on candidate onboarding')`,
+      [newEmp.employee_id, structureId, baseMonthly, ctcApproved]
     );
 
-    // Initialize leave balances for the new employee
+    // Initialize leave balances for the current year
+    const currentYear = new Date().getFullYear();
     await client.query(
       `INSERT INTO leave_balances (employee_id, leave_type_id, year, total_allocated, used_days, pending_days)
-       SELECT $1, id, 2026, days_allowed_per_year, 0, 0
+       SELECT $1, id, $2, days_allowed_per_year, 0, 0
        FROM leave_types WHERE is_active = TRUE
        ON CONFLICT DO NOTHING`,
-      [newEmp.employee_id]
+      [newEmp.employee_id, currentYear]
     );
 
     // Write audit log
@@ -451,6 +475,7 @@ export const onboardCandidate = async (req, res) => {
       message: `Candidate ${rawName} onboarded successfully as ${employeeCode}!`,
       emp_code: employeeCode,
       employeeCode: employeeCode,
+      ...(generatedTempPassword ? { temporaryPassword: generatedTempPassword } : {}),
       employee: {
         id: newEmp.employee_id,
         employeeCode: newEmp.employee_code,

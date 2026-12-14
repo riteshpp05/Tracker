@@ -33,11 +33,16 @@ jobs:
 
       - name: Backend syntax check
         run: |
-          node --check Backend/src/server.js
-          node --check Backend/src/controllers/payrollController.js
+          find Backend/src -name "*.js" -print0 | xargs -0 -n1 node --check
 
       - name: Run Payroll Engine unit tests
         run: node Backend/tests/payrollEngine.test.js
+
+      - name: Run Security & Governance integration tests
+        run: node Backend/tests/securityAndGovernance.test.js
+
+      - name: Run Layer 2 Payroll Integration tests
+        run: node Backend/tests/payrollApiIntegration.test.js
 
       - name: Lint Frontend
         working-directory: Frontend
@@ -80,4 +85,5 @@ jobs:
           JWT_SECRET: ci_test_jwt_secret_key
           JWT_REFRESH_SECRET: ci_test_jwt_refresh_secret_key
           DEMO_MODE: "true"
+          VITE_DEMO_MODE: "true"
         run: npx playwright test e2e/payslip-and-navigation.spec.js e2e/visual-audit-and-screenshots.spec.js -g "Payslip Modal|Screen 01|Screen 24"

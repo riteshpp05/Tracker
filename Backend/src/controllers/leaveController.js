@@ -1,4 +1,5 @@
 import pool from "../config/database.js";
+import { isDemoMode } from "../config/auth.js";
 
 // GET /api/leaves/types
 export const getLeaveTypes = async (req, res) => {
@@ -6,11 +7,15 @@ export const getLeaveTypes = async (req, res) => {
     const result = await pool.query(
       "SELECT * FROM leave_types WHERE is_active = TRUE ORDER BY id ASC"
     );
-    if (result.rows && result.rows.length > 0) {
-      return res.json(result.rows);
+    if ((result.rows && result.rows.length > 0) || !isDemoMode()) {
+      return res.json(result.rows || []);
     }
   } catch (error) {
-    console.warn("getLeaveTypes error, using fallback types:", error.message);
+    if (!isDemoMode()) {
+      console.error("getLeaveTypes error:", error);
+      return res.status(500).json({ error: "Failed to load leave types" });
+    }
+    console.warn("getLeaveTypes demo fallback:", error.message);
   }
   return res.json([
     { id: 1, name: "Casual Leave", code: "CL", days_allowed_per_year: 12, is_active: true },
@@ -55,11 +60,15 @@ export const getMyBalances = async (req, res) => {
       ORDER BY lt.id ASC
     `;
     const result = await pool.query(query, [employeeId, year]);
-    if (result.rows && result.rows.length > 0) {
-      return res.json(result.rows);
+    if ((result.rows && result.rows.length > 0) || !isDemoMode()) {
+      return res.json(result.rows || []);
     }
   } catch (error) {
-    console.warn("getMyBalances error, using fallback balances:", error.message);
+    if (!isDemoMode()) {
+      console.error("getMyBalances error:", error);
+      return res.status(500).json({ error: "Failed to load leave balances" });
+    }
+    console.warn("getMyBalances demo fallback:", error.message);
   }
   return res.json([
     { id: 1, leave_type_id: 1, leave_type_name: "Casual Leave", leave_type_code: "CL", total_allocated: 12, used_days: 2, pending_days: 0, remaining_days: 10 },
@@ -262,6 +271,11 @@ export const approveLeave = async (req, res) => {
       return res.status(400).json({ error: `Request is already ${leaveReq.status}.` });
     }
 
+    if (String(leaveReq.employee_id).toLowerCase() === String(approverId).toLowerCase()) {
+      await client.query("ROLLBACK");
+      return res.status(403).json({ error: "Self-approval prohibited: you cannot approve your own leave request." });
+    }
+
     // Verify Manager authorization
     if (req.user.role === "MANAGER") {
       const empCheck = await client.query(
@@ -343,6 +357,11 @@ export const rejectLeave = async (req, res) => {
     if (leaveReq.status !== "Pending") {
       await client.query("ROLLBACK");
       return res.status(400).json({ error: `Request is already ${leaveReq.status}.` });
+    }
+
+    if (String(leaveReq.employee_id).toLowerCase() === String(rejecterId).toLowerCase()) {
+      await client.query("ROLLBACK");
+      return res.status(403).json({ error: "Self-review prohibited: you cannot reject your own leave request." });
     }
 
     // Verify Manager authorization

@@ -473,13 +473,17 @@ export const MonthlyPayrollPage = () => {
                   const currentUserId = String(user?.id || user?.employeeId || user?.employee_id || "").toLowerCase().trim();
                   const submittedById = String(runData.run.submitted_by || "").toLowerCase().trim();
                   const isSelfSubmitter = Boolean(submittedById && currentUserId && submittedById === currentUserId);
-                  const isCheckerAllowed = Boolean(user?.isAdmin || user?.role === "ADMIN" || !isSelfSubmitter);
+                  const isCheckerAllowed = !isSelfSubmitter && Boolean(user?.isAdmin || user?.isHR || user?.role === "ADMIN" || user?.role === "HR");
 
                   if (!isCheckerAllowed) {
                     return (
                       <div className="flex items-center gap-2 text-xs font-semibold text-amber-800 bg-amber-50 px-3.5 py-1.5 rounded-xl border border-amber-200">
                         <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
-                        <span>Awaiting Checker Approval (Maker-Checker Separation)</span>
+                        <span>
+                          {isSelfSubmitter
+                            ? "Awaiting Another Checker (2-Person Maker-Checker Separation)"
+                            : "Awaiting HR / Admin Checker Approval"}
+                        </span>
                       </div>
                     );
                   }

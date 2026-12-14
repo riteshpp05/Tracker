@@ -34,7 +34,8 @@ class AuthService {
 
       localStorage.setItem("accessToken", response.data.accessToken);
       localStorage.setItem("refreshToken", response.data.refreshToken);
-      localStorage.setItem("user", JSON.stringify(normalizedUser));
+      localStorage.setItem("currentUser", JSON.stringify(normalizedUser));
+      localStorage.removeItem("user");
       setAuthToken(response.data.accessToken);
     }
 
@@ -43,6 +44,11 @@ class AuthService {
       ...response.data,
       user: this.normalizeUser(response.data.user),
     };
+  }
+
+  async getCurrentSessionUser() {
+    const response = await api.get("/auth/me");
+    return this.normalizeUser(response.data?.user || response.data);
   }
 
   // Logout method
@@ -56,6 +62,7 @@ class AuthService {
     } finally {
       localStorage.removeItem("accessToken");
       localStorage.removeItem("refreshToken");
+      localStorage.removeItem("currentUser");
       localStorage.removeItem("user");
       setAuthToken(null);
     }
@@ -72,7 +79,7 @@ class AuthService {
 
   // Get current user from localStorage (normalized to role + roleId)
   getCurrentUser() {
-    const userStr = localStorage.getItem("user");
+    const userStr = localStorage.getItem("currentUser") || localStorage.getItem("user");
     if (!userStr) return null;
 
     try {

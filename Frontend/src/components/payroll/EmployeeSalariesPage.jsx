@@ -388,7 +388,7 @@ export const EmployeeSalariesPage = () => {
       emp.employee_code?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       `${emp.first_name} ${emp.last_name}`.toLowerCase().includes(searchTerm.toLowerCase()) ||
       (emp.designation && emp.designation.toLowerCase().includes(searchTerm.toLowerCase()));
-    const matchesDept = deptFilter === "ALL" || String(emp.department) === String(deptFilter);
+    const matchesDept = deptFilter === "ALL" || emp.department_name === deptFilter;
     return matchesSearch && matchesDept;
   });
 
@@ -672,6 +672,7 @@ export const EmployeeSalariesPage = () => {
               </div>
 
               {/* ── Assignment Form ── */}
+              <form onSubmit={handleAssignSubmit} className="space-y-4">
               <div className="space-y-3 border-t border-slate-100 pt-4">
                 <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Compensation Assignment</div>
 
@@ -765,22 +766,21 @@ export const EmployeeSalariesPage = () => {
               </div>
 
               {/* Footer */}
-              <form onSubmit={handleAssignSubmit}>
-                <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => setIsAssignModalOpen(false)}
-                    className="px-4 py-2 border border-slate-200 rounded-xl text-slate-700 hover:bg-slate-50 font-medium cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-5 py-2 bg-[#111827] text-white rounded-xl font-semibold hover:bg-slate-800 cursor-pointer transition"
-                  >
-                    Save Salary Assignment
-                  </button>
-                </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setIsAssignModalOpen(false)}
+                  className="px-4 py-2 border border-slate-200 rounded-xl text-slate-700 hover:bg-slate-50 font-medium cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-[#111827] text-white rounded-xl font-semibold hover:bg-slate-800 cursor-pointer transition"
+                >
+                  Save Salary Assignment
+                </button>
+              </div>
               </form>
             </div>
           </div>

@@ -106,21 +106,9 @@ SH-004,28000,26000,1800,1950,0,200`;
         }
       }
 
-      // Fetch PatilOne slips for the selected run
-      const runDetail = await payrollService.getPayrollRunById(selectedRunId);
-      const patilOneSlips = runDetail.data?.slips || [];
-
-      // Send to pilot comparison endpoint
+      // Execute pilot comparison using selected runId so full salary_slips & calculation_snapshot load server-side
       const res = await payrollService.pilotCompareKredily({
-        patilOneRecords: patilOneSlips.map((s) => ({
-          employee_code: s.employee_code,
-          gross_pay: s.gross_pay,
-          net_pay: s.net_pay,
-          epf_employee: s.component_breakdown?.employeePF || 0,
-          epf_employer: s.employer_contributions?.employerPF || 0,
-          esic_employee: s.component_breakdown?.employeeESIC || 0,
-          professional_tax: s.component_breakdown?.professionalTax || 0,
-        })),
+        runId: selectedRunId,
         kredilyRecords: records,
       });
 
@@ -134,7 +122,26 @@ SH-004,28000,26000,1800,1950,0,200`;
     }
   };
 
-  const filteredDeltas = (report?.employeeDeltas || []).filter((d) => {
+  const normalizedRows = (report?.comparisons || report?.employeeDeltas || []).map((c) => {
+    const netField = c.fields?.netPay;
+    const dedField = c.fields?.employeeDeductions;
+    const firstRootCause = netField?.rootCause || dedField?.rootCause || (c.explanation ? { explanation: c.explanation } : null);
+    return {
+      employee_code: c.employeeCode || c.employee_code,
+      employeeName: c.employeeName,
+      status: c.status,
+      patilOneNet: netField?.patilOne ?? c.patilOneNet ?? 0,
+      kredilyNet: netField?.kredily ?? c.kredilyNet ?? 0,
+      netDelta: netField?.variance ?? c.netDelta ?? 0,
+      deductionDelta: dedField?.variance ?? c.epfDelta ?? 0,
+      tdsDelta: c.fields?.tds?.variance ?? c.ptDelta ?? 0,
+      diagnosis: c.diagnosis || firstRootCause,
+    };
+  });
+
+  const totalNetDelta = normalizedRows.reduce((sum, r) => sum + Number(r.netDelta || 0), 0);
+
+  const filteredDeltas = normalizedRows.filter((d) => {
     if (filterType === "MATCHED") return d.status === "EXACT_MATCH";
     if (filterType === "VARIANCE") return d.status !== "EXACT_MATCH";
     return true;
@@ -220,21 +227,21 @@ SH-004,28000,26000,1800,1950,0,200`;
           {/* Summary Metric Cards */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             <div className="bg-white p-4 rounded-xl border border-slate-200">
-              <span className="text-[11px] text-slate-500 font-semibold uppercase">Total Matched</span>
-              <div className="text-xl font-bold text-slate-900 mt-1">{report.summary?.matchedCount || 0}</div>
+              <span className="text-[11px] text-slate-500 font-semibold uppercase">Total Compared</span>
+              <div className="text-xl font-bold text-slate-900 mt-1">{report.totalEmployeesCompared ?? report.summary?.matchedCount ?? 0}</div>
             </div>
             <div className="bg-white p-4 rounded-xl border border-slate-200">
               <span className="text-[11px] text-slate-500 font-semibold uppercase">Exact Rupee Matches</span>
-              <div className="text-xl font-bold text-emerald-600 mt-1">{report.summary?.exactMatchCount || 0}</div>
+              <div className="text-xl font-bold text-emerald-600 mt-1">{report.exactMatchesCount ?? report.summary?.exactMatchCount ?? 0}</div>
             </div>
             <div className="bg-white p-4 rounded-xl border border-slate-200">
               <span className="text-[11px] text-slate-500 font-semibold uppercase">Variances Detected</span>
-              <div className="text-xl font-bold text-rose-600 mt-1">{report.summary?.varianceCount || 0}</div>
+              <div className="text-xl font-bold text-rose-600 mt-1">{report.materialVarianceCount ?? report.summary?.varianceCount ?? 0}</div>
             </div>
             <div className="bg-white p-4 rounded-xl border border-slate-200">
               <span className="text-[11px] text-slate-500 font-semibold uppercase">Total Net Delta</span>
               <div className="text-xl font-bold text-indigo-700 font-mono mt-1">
-                ₹{Number(report.summary?.totalNetDelta || 0).toLocaleString("en-IN")}
+                ₹{Number(totalNetDelta || report.summary?.totalNetDelta || 0).toLocaleString("en-IN")}
               </div>
             </div>
           </div>
@@ -270,8 +277,8 @@ SH-004,28000,26000,1800,1950,0,200`;
                     <th className="py-2.5 px-3">PatilOne Net</th>
                     <th className="py-2.5 px-3">Kredily Net</th>
                     <th className="py-2.5 px-3">Net Delta</th>
-                    <th className="py-2.5 px-3">EPF Variance</th>
-                    <th className="py-2.5 px-3">PT Variance</th>
+                    <th className="py-2.5 px-3">Deduction Delta</th>
+                    <th className="py-2.5 px-3">TDS Delta</th>
                     <th className="py-2.5 px-3">Diagnostic Diagnosis</th>
                   </tr>
                 </thead>
@@ -284,8 +291,8 @@ SH-004,28000,26000,1800,1950,0,200`;
                       <td className={`py-2 px-3 font-bold ${d.netDelta === 0 ? "text-emerald-600" : "text-rose-600"}`}>
                         {d.netDelta === 0 ? "₹0.00" : `₹${d.netDelta > 0 ? "+" : ""}${d.netDelta}`}
                       </td>
-                      <td className="py-2 px-3 text-slate-700">₹{d.epfDelta || 0}</td>
-                      <td className="py-2 px-3 text-slate-700">₹{d.ptDelta || 0}</td>
+                      <td className="py-2 px-3 text-slate-700">₹{d.deductionDelta || 0}</td>
+                      <td className="py-2 px-3 text-slate-700">₹{d.tdsDelta || 0}</td>
                       <td className="py-2 px-3 font-sans">
                         {d.diagnosis ? (
                           <span className="text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-full inline-block">

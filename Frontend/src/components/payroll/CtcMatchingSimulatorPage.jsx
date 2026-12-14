@@ -56,12 +56,18 @@ export const CtcMatchingSimulatorPage = () => {
   };
 
   useEffect(() => {
-    if (selectedPolicyId || mode === "CTC_TO_NET") {
-      runSimulation();
-    }
+    if (!selectedPolicyId && mode !== "CTC_TO_NET") return undefined;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      runSimulation(controller.signal);
+    }, 300);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [mode, selectedPolicyId, targetNetSalary, targetAnnualCtc, month, gender, useGrossForPt]);
 
-  const runSimulation = async () => {
+  const runSimulation = async (signal) => {
     if (mode === "NET_TO_CTC" && (!selectedPolicyId || !targetNetSalary)) return;
     if (mode === "CTC_TO_NET" && !targetAnnualCtc) return;
 
@@ -87,13 +93,14 @@ export const CtcMatchingSimulatorPage = () => {
               hraType: "METRO",
             };
 
-      const res = await payrollService.simulateCtc(payload);
+      const res = await payrollService.simulateCtc(payload, signal ? { signal } : {});
       setResult(res.data);
     } catch (err) {
+      if (err?.name === "CanceledError" || err?.code === "ERR_CANCELED") return;
       console.error("Simulation error:", err);
       // Soft failure: clear result or retain previous
     } finally {
-      setSimulating(false);
+      if (!signal?.aborted) setSimulating(false);
     }
   };
 

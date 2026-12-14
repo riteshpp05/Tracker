@@ -199,6 +199,11 @@ export const payrollService = {
     return res.data;
   },
 
+  async promoteStagedImports(stagingIds = null, roleName = "EMPLOYEE") {
+    const res = await api.post("/payroll/bulk-import/promote", { stagingIds, roleName });
+    return res.data;
+  },
+
   // 5. Employee Self-Service
   async getMySalarySlips() {
     const res = await api.get("/payroll/my-slips");

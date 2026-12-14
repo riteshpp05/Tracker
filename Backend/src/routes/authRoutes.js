@@ -1,6 +1,6 @@
 import express from "express";
 import * as authController from "../controllers/authController.js";
-import { authenticateToken ,authorizeRoles} from "../middleware/authMiddleware.js";
+import { authenticateToken } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
 
@@ -10,6 +10,7 @@ router.post("/refresh", authController.refreshToken);
 router.post("/refresh-token", authController.refreshToken);
 
 // Protected routes (require auth)
+router.get("/me", authenticateToken, authController.getCurrentUser);
 router.post("/logout", authenticateToken, authController.logout);
 router.post("/change-password", authenticateToken, authController.changePassword);
 

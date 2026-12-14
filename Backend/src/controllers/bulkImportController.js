@@ -182,3 +182,26 @@ export async function listStagedRecords(req, res) {
     res.status(500).json({ success: false, error: err.message });
   }
 }
+
+/**
+ * POST /api/payroll/bulk-import/promote
+ * Promote PENDING (or specified) staged rows into live employee accounts + salary assignments.
+ */
+export async function promoteStagedRecords(req, res) {
+  try {
+    const { stagingIds = null, roleName = "EMPLOYEE", initialPassword = null } = req.body || {};
+    const summary = await bulkImportService.promoteStagedRows({
+      stagingIds,
+      roleName,
+      initialPassword,
+      actorId: req.user?.id || null,
+    });
+    res.json({
+      success: true,
+      message: `Promoted ${summary.promoted} employee(s) to live accounts (${summary.failed} failed).`,
+      data: summary,
+    });
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ success: false, error: err.message });
+  }
+}

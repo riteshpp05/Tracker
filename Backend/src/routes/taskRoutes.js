@@ -1,5 +1,6 @@
 import express from "express";
 import { authenticateToken } from "../middleware/authMiddleware.js";
+import { authorizeRoles } from "../middleware/roleAuthMiddleware.js";
 import * as taskController from "../controllers/taskController.js";
 
 const router = express.Router();
@@ -41,6 +42,7 @@ router.get(
 router.patch(
   "/:id/reactivate",
   authenticateToken,
+  authorizeRoles(["ADMIN", "MANAGER"]),
   taskController.reactivateTask
 );
 
@@ -52,16 +54,16 @@ router.patch(
 router.get("/", authenticateToken, taskController.getAllTasks);
 
 // =================================================
-// CRUD ROUTES (Admin)
+// CRUD ROUTES (Admin & Manager)
 // =================================================
 
 // Create a new task
-router.post("/", authenticateToken, taskController.createTask);
+router.post("/", authenticateToken, authorizeRoles(["ADMIN", "MANAGER"]), taskController.createTask);
 
 // Update an existing task
-router.put("/:id", authenticateToken, taskController.updateTask);
+router.put("/:id", authenticateToken, authorizeRoles(["ADMIN", "MANAGER"]), taskController.updateTask);
 
 // Delete a task
-router.delete("/:id", authenticateToken, taskController.deleteTask);
+router.delete("/:id", authenticateToken, authorizeRoles(["ADMIN", "MANAGER"]), taskController.deleteTask);
 
 export default router;

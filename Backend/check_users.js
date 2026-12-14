@@ -1,28 +1,22 @@
-import pkg from "pg";
-const { Pool } = pkg;
-
-const pool = new Pool({
-  user: "postgres",
-  host: "localhost",
-  database: "timetrakpro",
-  password: "PostgresAdmin@123",
-  port: 5432,
-});
+import pool from "./src/config/database.js";
 
 const checkUsers = async () => {
   try {
     const res = await pool.query(`
       SELECT 
-        e.email, 
-        e.password_hash, 
-        ur.name as role_name 
-      FROM employees e 
+        e.employee_id,
+        e.employee_code,
+        e.email,
+        e.is_active,
+        ur.name AS role_name
+      FROM employees e
       LEFT JOIN user_roles ur ON e.role = ur.id
+      ORDER BY e.employee_code ASC
     `);
-    console.log("Users in DB:");
-    console.log(res.rows);
+    console.table(res.rows);
   } catch (error) {
-    console.error("Error querying users:", error);
+    console.error("Error querying users:", error.message);
+    process.exitCode = 1;
   } finally {
     await pool.end();
   }

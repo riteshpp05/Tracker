@@ -252,35 +252,46 @@ class PayrollValidationService {
         });
       }
 
-      // E. Mid-Month Joiner Detection
+      // E. Mid-Month Joiner & Leaver Detection (timezone-free YYYY-MM-DD math)
+      const toYmd = (val) => {
+        if (!val) return null;
+        if (typeof val === "string") {
+          const m = val.match(/^(\d{4})-(\d{2})-(\d{2})/);
+          if (m) return { y: Number(m[1]), m: Number(m[2]), d: Number(m[3]), key: Number(`${m[1]}${m[2]}${m[3]}`) };
+        }
+        const dt = new Date(val);
+        if (isNaN(dt.getTime())) return null;
+        const y = dt.getFullYear();
+        const mo = dt.getMonth() + 1;
+        const d = dt.getDate();
+        return { y, m: mo, d, key: y * 10000 + mo * 100 + d };
+      };
+      const periodStartKey = year * 10000 + month * 100 + 1;
+      const periodEndKey = year * 10000 + month * 100 + lastDay;
+
       if (emp.doj) {
-        const dojDate = new Date(emp.doj);
-        const periodStart = new Date(year, month - 1, 1);
-        const periodEnd = new Date(year, month - 1, lastDay);
-        if (dojDate > periodStart && dojDate <= periodEnd) {
+        const dojParts = toYmd(emp.doj);
+        if (dojParts && dojParts.key > periodStartKey && dojParts.key <= periodEndKey) {
           informational.push({
             type: "MID_MONTH_JOINER",
             employeeId: emp.employee_id,
             employeeCode: emp.employee_code,
             employeeName: `${emp.first_name} ${emp.last_name}`.trim(),
-            message: `${emp.employee_code} joined on ${emp.doj}. Compensation will be pro-rated for ${lastDay - dojDate.getDate() + 1}/${lastDay} days.`,
+            message: `${emp.employee_code} joined on ${emp.doj}. Compensation will be pro-rated for ${lastDay - dojParts.d + 1}/${lastDay} days.`,
             severity: "INFORMATIONAL",
           });
         }
       }
 
-      // F. Mid-Month Leaver Detection
       if (emp.separation_date) {
-        const sepDate = new Date(emp.separation_date);
-        const periodStart = new Date(year, month - 1, 1);
-        const periodEnd = new Date(year, month - 1, lastDay);
-        if (sepDate >= periodStart && sepDate < periodEnd) {
+        const sepParts = toYmd(emp.separation_date);
+        if (sepParts && sepParts.key >= periodStartKey && sepParts.key < periodEndKey) {
           informational.push({
             type: "MID_MONTH_LEAVER",
             employeeId: emp.employee_id,
             employeeCode: emp.employee_code,
             employeeName: `${emp.first_name} ${emp.last_name}`.trim(),
-            message: `${emp.employee_code} final working day is ${emp.separation_date}. Compensation will be pro-rated for ${sepDate.getDate()}/${lastDay} days.`,
+            message: `${emp.employee_code} final working day is ${emp.separation_date}. Compensation will be pro-rated for ${sepParts.d}/${lastDay} days.`,
             severity: "INFORMATIONAL",
           });
         }

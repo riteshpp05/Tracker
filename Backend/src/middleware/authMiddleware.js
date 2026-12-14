@@ -4,6 +4,7 @@ import pool, {
   markDbFailure,
   markDbSuccess,
 } from "../config/database.js";
+import { DEMO_USER_IDS, getJwtSecrets, isDemoMode } from "../config/auth.js";
 
 // Middleware to authenticate JWT tokens
 const authenticateToken = async (req, res, next) => {
@@ -15,13 +16,18 @@ const authenticateToken = async (req, res, next) => {
       return res.status(401).json({ error: "Access token required" });
     }
 
-    const jwtSecret = (process.env.JWT_SECRET || "shende_industries_jwt_secret_enterprise_2026_super_key").trim();
+    const { jwtSecret } = getJwtSecrets();
     const decoded = jwt.verify(token, jwtSecret);
 
+    if (!decoded?.id) {
+      return res.status(401).json({ error: "Invalid token payload", code: "INVALID_TOKEN" });
+    }
+
     let user = null;
-    if (!isDbCoolingDown()) {
+    let dbUnavailable = isDbCoolingDown();
+
+    if (!dbUnavailable) {
       try {
-        // Join user_roles to get role name
         const result = await pool.query(
           `SELECT 
              e.employee_id, 
@@ -45,29 +51,63 @@ const authenticateToken = async (req, res, next) => {
         }
       } catch (dbErr) {
         markDbFailure(dbErr);
-        console.warn("[AuthMiddleware] Database lookup failed, using token payload:", dbErr.message);
+        dbUnavailable = true;
+        console.warn("[AuthMiddleware] Database lookup failed:", dbErr.message);
       }
     }
 
-    if (user && !user.is_active) {
+    if (dbUnavailable) {
+      if (isDemoMode() && DEMO_USER_IDS.has(decoded.id) && decoded.role) {
+        req.user = {
+          id: decoded.id,
+          employeeId: decoded.id,
+          employeeCode: decoded.employeeCode,
+          email: decoded.email,
+          role: String(decoded.role).toUpperCase(),
+          roleId: decoded.roleId || 4,
+          department: decoded.department || "Operations",
+          departmentId: decoded.departmentId || 1,
+        };
+        return next();
+      }
+      return res.status(503).json({
+        error: "Authentication service temporarily unavailable",
+      });
+    }
+
+    if (!user) {
+      if (isDemoMode() && DEMO_USER_IDS.has(decoded.id) && decoded.role) {
+        req.user = {
+          id: decoded.id,
+          employeeId: decoded.id,
+          employeeCode: decoded.employeeCode,
+          email: decoded.email,
+          role: String(decoded.role).toUpperCase(),
+          roleId: decoded.roleId || 4,
+          department: decoded.department || "Operations",
+          departmentId: decoded.departmentId || 1,
+        };
+        return next();
+      }
+      return res.status(401).json({ error: "Account not found", code: "INVALID_TOKEN" });
+    }
+
+    if (!user.is_active) {
       return res.status(403).json({ error: "Account is inactive" });
     }
 
-    // Map DB columns or decoded token payload to req.user object
-    const fallbackRole = decoded.role || (decoded.email?.includes("admin") ? "ADMIN" : decoded.email?.includes("hr") ? "HR" : decoded.email?.includes("manager") ? "MANAGER" : "EMPLOYEE");
-
     req.user = {
-      id: user?.employee_id || decoded.id || "e0000000-0000-0000-0000-000000000001", // UUID PK
-      employeeId: user?.employee_id || decoded.id || "e0000000-0000-0000-0000-000000000001", // UUID alias
-      employeeCode: user?.employee_code || decoded.employeeCode || "SH-001",
-      email: user?.email || decoded.email || "admin@shendeindustries.com",
-      role: user?.role_name || fallbackRole, // string, e.g. "ADMIN"
-      roleId: user?.role_id || decoded.roleId || (fallbackRole === "ADMIN" ? 1 : fallbackRole === "HR" ? 2 : fallbackRole === "MANAGER" ? 3 : 4),
-      department: user?.department_name || decoded.department || "Operations",
-      departmentId: user?.department_id || decoded.departmentId || 1,
+      id: user.employee_id,
+      employeeId: user.employee_id,
+      employeeCode: user.employee_code,
+      email: user.email,
+      role: String(user.role_name || decoded.role || "EMPLOYEE").toUpperCase(),
+      roleId: user.role_id,
+      department: user.department_name || decoded.department || "Operations",
+      departmentId: user.department_id,
     };
 
-    next();
+    return next();
   } catch (error) {
     if (error.name === "TokenExpiredError") {
       return res.status(401).json({ error: "Token expired", code: "TOKEN_EXPIRED" });
@@ -83,24 +123,21 @@ const authenticateToken = async (req, res, next) => {
 
 // Middleware to authorize roles (supports array or spread arguments)
 const authorizeRoles = (...roles) => {
-  const allowedRoles = roles.flat();
+  const allowedRoles = roles.flat().map((r) => String(r).toUpperCase());
   return (req, res, next) => {
     if (!req.user) {
       return res.status(401).json({ error: "Unauthorized" });
     }
 
-    // allowedRoles should be string names, e.g. ["ADMIN", "MANAGER"]
-    if (!allowedRoles.includes(req.user.role)) {
+    if (!allowedRoles.includes(String(req.user.role || "").toUpperCase())) {
       return res.status(403).json({
         error: "Insufficient permissions",
-        message: `This action requires one of the following roles: ${allowedRoles.join(
-          ", "
-        )}`,
+        message: `This action requires one of the following roles: ${allowedRoles.join(", ")}`,
       });
     }
 
-    next();
+    return next();
   };
 };
-// Export both middleware functions
+
 export { authenticateToken, authorizeRoles };

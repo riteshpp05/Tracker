@@ -136,6 +136,10 @@ export const approveExpenseClaim = async (req, res) => {
       return res.status(400).json({ error: `Expense claim is already ${ec.status}.` });
     }
 
+    if (String(ec.employee_id).toLowerCase() === String(approverId).toLowerCase()) {
+      return res.status(403).json({ error: "Self-approval prohibited: you cannot approve your own expense claim." });
+    }
+
     if (req.user.role === "MANAGER") {
       if (ec.module_manager_id !== approverId && ec.department !== req.user.departmentId) {
         return res.status(403).json({ error: "Access denied. You can only approve expense claims for your team or department." });
@@ -194,6 +198,10 @@ export const rejectExpenseClaim = async (req, res) => {
     const ec = existingRes.rows[0];
     if (ec.status !== "Pending") {
       return res.status(400).json({ error: `Expense claim is already ${ec.status}.` });
+    }
+
+    if (String(ec.employee_id).toLowerCase() === String(rejecterId).toLowerCase()) {
+      return res.status(403).json({ error: "Self-review prohibited: you cannot reject your own expense claim." });
     }
 
     if (req.user.role === "MANAGER") {

@@ -108,10 +108,8 @@ class CtcReconciliationEngine {
     const esicInitial = statutoryRulesService.calculateESIC(estimatedInitialGross);
     let employerEsicMonthly = esicInitial.employerESIC;
 
-    // Employer Burden before Special Allowance
+    // 4. Special Allowance & ESIC 2-Pass Convergence
     let totalEmployerBurden = employerPfMonthly + employerEsicMonthly + gratuityMonthly;
-
-    // 4. Special Allowance as Balancing Component
     let specialAllowanceMonthly = 0;
     if (allowSpecialBalancing) {
       const balance = monthlyCtc - basicMonthly - hraMonthly - totalEmployerBurden;
@@ -126,19 +124,28 @@ class CtcReconciliationEngine {
       } else {
         specialAllowanceMonthly = balance;
       }
-    } else {
-      specialAllowanceMonthly = 0;
     }
 
-    // Recalculate ESIC on final Gross Pay if eligible
-    const grossPayMonthly = basicMonthly + hraMonthly + specialAllowanceMonthly;
-    const finalEsic = statutoryRulesService.calculateESIC(grossPayMonthly);
-    if (finalEsic.eligible && finalEsic.employerESIC !== employerEsicMonthly) {
-      employerEsicMonthly = finalEsic.employerESIC;
+    // Recompute ESIC on resulting Gross Pay (handles crossing into OR out of ₹21,000 ceiling)
+    let grossPayMonthly = basicMonthly + hraMonthly + specialAllowanceMonthly;
+    let finalEsic = statutoryRulesService.calculateESIC(grossPayMonthly);
+    const resolvedEmployerEsic = finalEsic.eligible ? finalEsic.employerESIC : 0;
+    if (resolvedEmployerEsic !== employerEsicMonthly) {
+      employerEsicMonthly = resolvedEmployerEsic;
       totalEmployerBurden = employerPfMonthly + employerEsicMonthly + gratuityMonthly;
       if (allowSpecialBalancing) {
         const rebalance = monthlyCtc - basicMonthly - hraMonthly - totalEmployerBurden;
+        if (rebalance < 0 && !discrepancies.some((d) => d.type === "INSUFFICIENT_CTC_DEFICIT")) {
+          discrepancies.push({
+            type: "INSUFFICIENT_CTC_DEFICIT",
+            severity: "BLOCKING",
+            deficit: Math.abs(rebalance),
+            message: `Monthly CTC is insufficient after ESIC adjustment (deficit ₹${Math.abs(rebalance)}/mo).`,
+          });
+        }
         specialAllowanceMonthly = Math.max(0, rebalance);
+        grossPayMonthly = basicMonthly + hraMonthly + specialAllowanceMonthly;
+        finalEsic = statutoryRulesService.calculateESIC(grossPayMonthly);
       }
     }
 
@@ -375,25 +382,28 @@ class CtcReconciliationEngine {
       };
     }
 
+    const numOrDefault = (val, fallback) =>
+      val !== undefined && val !== null && val !== "" ? Number(val) : fallback;
+
     // ── 1. Basic ────────────────────────────────────────────────────────────
-    const basicPct = Math.max(0, Number(policy.basic_percent_of_net) || 50);
+    const basicPct = Math.max(0, numOrDefault(policy.basic_percent_of_net, 50));
     const basic = this.round(net * basicPct / 100);
 
     // ── 2. Basic + DA ───────────────────────────────────────────────────────
-    const da = Math.max(0, Number(policy.da_fixed_amount) || 0);
+    const da = Math.max(0, numOrDefault(policy.da_fixed_amount, 0));
     const basicPlusDA = this.round(basic + da);
 
     // ── 3. HRA ──────────────────────────────────────────────────────────────
-    const hraPct = Math.max(0, Number(policy.hra_percent_of_basic_da) || 5);
+    const hraPct = Math.max(0, numOrDefault(policy.hra_percent_of_basic_da, 5));
     const hra = this.round(basicPlusDA * hraPct / 100);
 
     // ── 4. Fixed allowances ─────────────────────────────────────────────────
     const allowanceMap = {
-      washing: Number(policy.washing_allowance) || 0,
-      education: Number(policy.education_allowance) || 0,
-      conveyance: Number(policy.conveyance_allowance) || 0,
-      medical: Number(policy.medical_allowance) || 0,
-      books: Number(policy.books_periodicals) || 0,
+      washing: numOrDefault(policy.washing_allowance, 0),
+      education: numOrDefault(policy.education_allowance, 0),
+      conveyance: numOrDefault(policy.conveyance_allowance, 0),
+      medical: numOrDefault(policy.medical_allowance, 0),
+      books: numOrDefault(policy.books_periodicals, 0),
     };
     const washing    = this.round(allowanceMap.washing);
     const education  = this.round(allowanceMap.education);
@@ -433,27 +443,26 @@ class CtcReconciliationEngine {
     const pfWage = Math.min(basicPlusDA, pfCeiling);
 
     // ── 7. Employee PF ──────────────────────────────────────────────────────
-    const empPFRate  = Math.max(0, Number(policy.employee_pf_rate) || 0.12);
+    const empPFRate  = Math.max(0, numOrDefault(policy.employee_pf_rate, 0.12));
     const employeePF = this.round(pfWage * empPFRate);
 
-    // ── 8. Professional Tax (with 2-Pass Convergence Check) ─────────────────
+    // ── 8. Professional Tax (with 2-Pass Convergence Check for both state & custom slabs) ──
     const stateCode = String(policy.state_code || "MH").toUpperCase();
-    let ptResult;
+    const hasCustomPt =
+      Array.isArray(policy.pt_slabs_override_json) && policy.pt_slabs_override_json.length > 0;
+    const evalPt = (base) =>
+      hasCustomPt
+        ? statutoryRulesService.calculateCustomPT(base, policy.pt_slabs_override_json, month)
+        : statutoryRulesService.calculateMultiStatePT(base, stateCode, gender, month);
 
-    if (policy.pt_slabs_override_json && Array.isArray(policy.pt_slabs_override_json) && policy.pt_slabs_override_json.length > 0) {
-      ptResult = statutoryRulesService.calculateCustomPT(useGrossForPt ? (net + employeePF) : net, policy.pt_slabs_override_json, month);
-    } else {
-      // Pass 1: Initial estimate using net (or net+PF)
-      const ptBase = useGrossForPt ? this.round(net + employeePF) : net;
-      ptResult = statutoryRulesService.calculateMultiStatePT(ptBase, stateCode, gender, month);
+    const ptBase = useGrossForPt ? this.round(net + employeePF) : net;
+    let ptResult = evalPt(ptBase);
 
-      // Pass 2: When useGrossForPt is active, run convergence check against provisional gross
-      if (useGrossForPt) {
-        const provisionalGross = this.round(net + employeePF + ptResult.ptAmount);
-        const recheckedPt = statutoryRulesService.calculateMultiStatePT(provisionalGross, stateCode, gender, month);
-        if (recheckedPt.ptAmount !== ptResult.ptAmount) {
-          ptResult = recheckedPt;
-        }
+    if (useGrossForPt) {
+      const provisionalGross = this.round(net + employeePF + ptResult.ptAmount);
+      const recheckedPt = evalPt(provisionalGross);
+      if (recheckedPt.ptAmount !== ptResult.ptAmount) {
+        ptResult = recheckedPt;
       }
     }
     const pt = ptResult.ptAmount;
@@ -462,15 +471,15 @@ class CtcReconciliationEngine {
     const grossSalary = this.round(net + employeePF + pt);
 
     // ── 10. Employer PF (cost-modelling rate) ──────────────────────────────
-    const emprPFRate = Math.max(0, Number(policy.employer_pf_rate) || 0.13);
+    const emprPFRate = Math.max(0, numOrDefault(policy.employer_pf_rate, 0.13));
     const employerPF = this.round(pfWage * emprPFRate);
 
     // ── 11. Bonus (Payment of Bonus Act cap: ₹7,000/month) ─────────────────
-    const bonusRate   = Math.max(0, Number(policy.bonus_rate) || 0.0833);
+    const bonusRate   = Math.max(0, numOrDefault(policy.bonus_rate, 0.0833));
     const bonusActCap = 7000;
     const bonusBase   = Math.min(basicPlusDA, bonusActCap);
     const bonus       = this.round(bonusBase * bonusRate);
-    if (basicPlusDA > bonusActCap) {
+    if (basicPlusDA > bonusActCap && bonusRate > 0) {
       validations.push({
         tier: "INFO",
         code: "BONUS_CAPPED",
@@ -480,7 +489,7 @@ class CtcReconciliationEngine {
     }
 
     // ── 12. Gratuity (employer cost accrual only) ───────────────────────────
-    const gratuityRate = Math.max(0, Number(policy.gratuity_rate) || 0.0481);
+    const gratuityRate = Math.max(0, numOrDefault(policy.gratuity_rate, 0.0481));
     const gratuity     = this.round(basicPlusDA * gratuityRate);
 
     // ── 13. Monthly CTC ─────────────────────────────────────────────────────

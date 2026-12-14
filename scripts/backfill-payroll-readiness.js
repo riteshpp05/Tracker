@@ -38,8 +38,8 @@ async function backfill() {
   // 3. Auto-approve any pending leaves for test periods
   await db.query(`
     UPDATE leave_requests
-    SET status = 'APPROVED', approved_at = NOW()
-    WHERE status = 'PENDING'
+    SET status = 'Approved', approved_at = NOW()
+    WHERE LOWER(status) = 'pending'
   `);
   console.log("✅ Cleared pending leave requests");
 

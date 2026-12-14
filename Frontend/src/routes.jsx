@@ -169,7 +169,8 @@ function LayoutWrapper() {
  * to the logged-in user's role-appropriate workspace path.
  */
 function SmartRedirect({ section }) {
-  const { user } = useAuth();
+  const { user, isLoading } = useAuth();
+  if (isLoading) return null;
   if (!user) return <Navigate to="/login" replace />;
   const role = user.role;
 
@@ -186,7 +187,8 @@ function SmartRedirect({ section }) {
       if (role === "MANAGER") return <Navigate to="/manager/expenses" replace />;
       return <Navigate to="/employee/expenses" replace />;
     case "recruitment":
-      return <Navigate to="/hr/recruitment" replace />;
+      if (role === "ADMIN" || role === "HR") return <Navigate to="/hr/recruitment" replace />;
+      return <Navigate to={getDashboardPath(role)} replace />;
     case "attendance":
       if (role === "ADMIN" || role === "HR" || role === "MANAGER") return <Navigate to="/admin/attendance" replace />;
       return <Navigate to="/employee/attendance" replace />;
@@ -219,8 +221,8 @@ export function AppRoutes() {
         <Route path="/careers" element={<CareersPage />} />
         <Route path="/careers/:slug" element={<JobDetailPage />} />
         <Route path="/contact" element={<Navigate to="/home" replace />} />
-        <Route path="/privacy" element={<PrivacyTermsPage />} />
-        <Route path="/terms" element={<PrivacyTermsPage />} />
+        <Route path="/privacy" element={<PrivacyTermsPage mode="privacy" />} />
+        <Route path="/terms" element={<PrivacyTermsPage mode="terms" />} />
       </Route>
 
       {/* ============================================ */}

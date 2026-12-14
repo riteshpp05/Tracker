@@ -404,20 +404,22 @@ export const removeProjectManagerAssignment = async (req, res) => {
 // HARD DELETE PROJECT-MANAGER ASSIGNMENT
 // ===============================================
 export const deleteProjectManagerAssignment = async (req, res) => {
+  const { assignmentId } = req.params;
+  const uuidPairMatch = String(assignmentId || "").match(
+    /^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})-([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/
+  );
+
+  if (!uuidPairMatch) {
+    return res.status(400).json({
+      error: "Invalid assignmentId format. Expected: <projectUuid>-<managerUuid>",
+    });
+  }
+
+  const [, projectId, managerId] = uuidPairMatch;
   const client = await pool.connect();
 
   try {
     await client.query("BEGIN");
-
-    const { assignmentId } = req.params;
-
-    const [projectId, managerId] = assignmentId.split("-");
-
-    if (!projectId || !managerId) {
-      return res.status(400).json({
-        error: "Invalid assignmentId format. Expected: projectId-managerId",
-      });
-    }
 
     const result = await client.query(
       `DELETE FROM ticket_manager_scope 
@@ -427,6 +429,7 @@ export const deleteProjectManagerAssignment = async (req, res) => {
     );
 
     if (result.rows.length === 0) {
+      await client.query("ROLLBACK");
       return res.status(404).json({ error: "Assignment not found" });
     }
 
@@ -437,7 +440,7 @@ export const deleteProjectManagerAssignment = async (req, res) => {
       deletedCount: result.rows.length,
     });
   } catch (error) {
-    await client.query("ROLLBACK");
+    await client.query("ROLLBACK").catch(() => {});
     console.error("deleteProjectManagerAssignment error:", error);
     res.status(500).json({ error: "Failed to delete assignment" });
   } finally {

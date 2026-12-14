@@ -123,7 +123,7 @@ export const getTasksByDepartmentAndProject = async (req, res) => {
           AND tm.internal_project ILIKE 'AIS Internal Billing'
           AND tm.is_active = TRUE
         ORDER BY 
-          CASE WHEN d.id = $2 THEN 1 ELSE 0 END,
+          ${commonDeptId ? "CASE WHEN d.id = $2 THEN 1 ELSE 0 END," : ""}
           tm.task ASC
       `;
 
@@ -342,16 +342,18 @@ export const getAllTasks = async (req, res) => {
 // CREATE TASK
 // ===============================================
 export const createTask = async (req, res) => {
-  const { department, internalProject, task } = req.body;
+  const deptStr = String(req.body?.department ?? "").trim();
+  const projectStr = String(req.body?.internalProject ?? "").trim();
+  const taskStr = String(req.body?.task ?? "").trim();
 
-  // All 3 fields are now mandatory
-  if (!department || !department.trim()) {
+  // All 3 fields are mandatory
+  if (!deptStr) {
     return res.status(400).json({ error: "Department is required" });
   }
-  if (!internalProject || !internalProject.trim()) {
+  if (!projectStr) {
     return res.status(400).json({ error: "Internal Project is required" });
   }
-  if (!task || !task.trim()) {
+  if (!taskStr) {
     return res.status(400).json({ error: "Task Name is required" });
   }
 
@@ -359,27 +361,27 @@ export const createTask = async (req, res) => {
     // Department can be either ID (number) or name (string)
     let deptId;
 
-    if (isNaN(Number(department))) {
+    if (isNaN(Number(deptStr))) {
       // It's a name - check if exists, if not create new
       const deptResult = await pool.query(
         `SELECT id FROM departments WHERE name ILIKE $1`,
-        [department.trim()]
+        [deptStr]
       );
 
       if (deptResult.rows.length === 0) {
         // Create new department if it doesn't exist
         const newDept = await pool.query(
           `INSERT INTO departments (name) VALUES ($1) RETURNING id`,
-          [department.trim()]
+          [deptStr]
         );
         deptId = newDept.rows[0].id;
-        console.log(`Created new department: ${department.trim()}`);
+        console.log(`Created new department: ${deptStr}`);
       } else {
         deptId = deptResult.rows[0].id;
       }
     } else {
       // It's already an ID
-      deptId = Number(department);
+      deptId = Number(deptStr);
     }
 
     const query = `
@@ -390,11 +392,11 @@ export const createTask = async (req, res) => {
 
     const result = await pool.query(query, [
       deptId,
-      internalProject.trim(), // Now mandatory, not NULL
-      task.trim(),
+      projectStr,
+      taskStr,
     ]);
 
-    console.log(`Task created: ${task.trim()}`);
+    console.log(`Task created: ${taskStr}`);
 
     res.status(201).json({
       message: "Task created successfully",
@@ -416,22 +418,27 @@ export const createTask = async (req, res) => {
 // ===============================================
 export const updateTask = async (req, res) => {
   const { id } = req.params;
-  const { department, internalProject, task } = req.body;
+  const deptStr = String(req.body?.department ?? "").trim();
+  const projectStr = String(req.body?.internalProject ?? "").trim();
+  const taskStr = String(req.body?.task ?? "").trim();
 
-  // All 3 fields are now mandatory
-  if (!department || !department.trim()) {
+  // All 3 fields are mandatory
+  if (!deptStr) {
     return res.status(400).json({ error: "Department is required" });
   }
-  if (!internalProject || !internalProject.trim()) {
+  if (!projectStr) {
     return res.status(400).json({ error: "Internal Project is required" });
   }
-  if (!task || !task.trim()) {
+  if (!taskStr) {
     return res.status(400).json({ error: "Task Name is required" });
   }
 
   try {
     // Department can be either ID (number) or name (string)
     let deptId;
+    const department = deptStr;
+    const internalProject = projectStr;
+    const task = taskStr;
 
     if (isNaN(Number(department))) {
       // It's a name, look up the ID

@@ -170,14 +170,18 @@ class StatutoryRulesService {
    */
   calculateEPF(basicPayOrParams, pfCeilingModeParam = "15000") {
     let basicPay;
+    let unproratedBasicPay;
     let pfCeilingMode;
     let isPost2014NewMemberAboveCap = false;
+    let epsEligibleOverride = null;
     let vpfAmount = 0;
 
     if (typeof basicPayOrParams === "object" && basicPayOrParams !== null) {
       basicPay = basicPayOrParams.basicPay || 0;
+      unproratedBasicPay = basicPayOrParams.unproratedBasicPay;
       pfCeilingMode = basicPayOrParams.pfCeilingMode || "15000";
       isPost2014NewMemberAboveCap = Boolean(basicPayOrParams.isPost2014NewMemberAboveCap);
+      epsEligibleOverride = basicPayOrParams.epsEligibleOverride ?? null;
       vpfAmount = Number(basicPayOrParams.vpfAmount) || 0;
     } else {
       basicPay = basicPayOrParams;
@@ -185,6 +189,10 @@ class StatutoryRulesService {
     }
 
     const basic = Math.max(0, Number(basicPay) || 0);
+    const epsEligibilityBase =
+      unproratedBasicPay !== undefined && unproratedBasicPay !== null && Number(unproratedBasicPay) > 0
+        ? Math.max(0, Number(unproratedBasicPay))
+        : basic;
     let wageCeiling;
     let complianceFlag = null;
 
@@ -220,7 +228,12 @@ class StatutoryRulesService {
     // GSR 609(E) & Supreme Court Nov 2022 Ruling:
     // Any employee joining on or after 2014-09-01 with pay > ₹15,000 is an Excluded Employee for EPS.
     // Their entire employer 12% contribution goes to EPF (EPS = 0).
-    if (isPost2014NewMemberAboveCap && basic > 15000) {
+    const excludeFromEps = epsEligibleOverride === false
+      ? true
+      : epsEligibleOverride === true
+        ? false
+        : (isPost2014NewMemberAboveCap && epsEligibilityBase > 15000);
+    if (excludeFromEps) {
       employerEPS = 0;
       employerEPF = Math.round(pfWage * 0.12);
     } else {
@@ -266,11 +279,13 @@ class StatutoryRulesService {
    */
   calculateESIC(grossPayOrParams, monthParam = 1) {
     let grossPay;
+    let eligibilityGrossPay;
     let month;
     let isCoveredInCurrentContributionPeriod = false;
 
     if (typeof grossPayOrParams === "object" && grossPayOrParams !== null) {
       grossPay = grossPayOrParams.grossPay || 0;
+      eligibilityGrossPay = grossPayOrParams.eligibilityGrossPay;
       month = Number(grossPayOrParams.month) || 1;
       isCoveredInCurrentContributionPeriod = Boolean(grossPayOrParams.isCoveredInCurrentContributionPeriod);
     } else {
@@ -279,10 +294,14 @@ class StatutoryRulesService {
     }
 
     const gross = Math.max(0, Number(grossPay) || 0);
+    const thresholdCheckWage =
+      eligibilityGrossPay !== undefined && eligibilityGrossPay !== null && Number(eligibilityGrossPay) > 0
+        ? Math.max(0, Number(eligibilityGrossPay))
+        : gross;
     const threshold = 21000;
 
-    // Normal eligibility check
-    const wageEligible = gross <= threshold;
+    // Normal eligibility check (evaluated against regular/unprorated gross when supplied)
+    const wageEligible = thresholdCheckWage <= threshold;
 
     // Rule 50 continuity: If gross > ₹21k, but was covered at period start, continue coverage!
     const rule50Applies = !wageEligible && isCoveredInCurrentContributionPeriod;
@@ -414,27 +433,26 @@ class StatutoryRulesService {
       }
 
       case "MP": {
-        // Madhya Pradesh Vritti Kar Adhiniyam, 1995 — Schedule I
-        if (gross <= 9999)  return { ptAmount: 0,   stateCode: "MP", slab: "Nil (≤₹9,999) — MP PT Act 1995" };
-        if (gross <= 14999) return { ptAmount: 125,  stateCode: "MP", slab: "₹10,000–₹14,999 → ₹125 — MP PT Act 1995" };
-        if (gross <= 19999) return { ptAmount: 167,  stateCode: "MP", slab: "₹15,000–₹19,999 → ₹167 — MP PT Act 1995" };
-        return              { ptAmount: 208,  stateCode: "MP", slab: "≥₹20,000 → ₹208 — MP PT Act 1995" };
+        // Madhya Pradesh Vritti Kar Adhiniyam, 1995 — Schedule I (continuous thresholds, no decimal gaps)
+        if (gross < 10000) return { ptAmount: 0, stateCode: "MP", slab: "Nil (<₹10,000) — MP PT Act 1995" };
+        if (gross < 15000) return { ptAmount: 125, stateCode: "MP", slab: "₹10,000–₹14,999 → ₹125 — MP PT Act 1995" };
+        if (gross < 20000) return { ptAmount: 167, stateCode: "MP", slab: "₹15,000–₹19,999 → ₹167 — MP PT Act 1995" };
+        return { ptAmount: 208, stateCode: "MP", slab: "≥₹20,000 → ₹208 — MP PT Act 1995" };
       }
 
       case "GJ": {
-        // Gujarat PT Act 1976 — monthly approximation
-        // CAUTION: Verify current Gujarat PT schedule; slabs change periodically.
-        if (gross <= 5999)  return { ptAmount: 0,   stateCode: "GJ", slab: "Nil (≤₹5,999) — GJ PT Act 1976 [VERIFY]" };
-        if (gross <= 8999)  return { ptAmount: 80,  stateCode: "GJ", slab: "₹6,000–₹8,999 → ₹80 — GJ PT Act 1976 [VERIFY]" };
-        if (gross <= 11999) return { ptAmount: 150, stateCode: "GJ", slab: "₹9,000–₹11,999 → ₹150 — GJ PT Act 1976 [VERIFY]" };
-        return              { ptAmount: 200, stateCode: "GJ", slab: "≥₹12,000 → ₹200 — GJ PT Act 1976 [VERIFY]" };
+        // Gujarat PT Act 1976 — monthly approximation (continuous thresholds)
+        if (gross < 6000)  return { ptAmount: 0,   stateCode: "GJ", slab: "Nil (<₹6,000) — GJ PT Act 1976 [VERIFY]" };
+        if (gross < 9000)  return { ptAmount: 80,  stateCode: "GJ", slab: "₹6,000–₹8,999 → ₹80 — GJ PT Act 1976 [VERIFY]" };
+        if (gross < 12000) return { ptAmount: 150, stateCode: "GJ", slab: "₹9,000–₹11,999 → ₹150 — GJ PT Act 1976 [VERIFY]" };
+        return                    { ptAmount: 200, stateCode: "GJ", slab: "≥₹12,000 → ₹200 — GJ PT Act 1976 [VERIFY]" };
       }
 
       case "KA": {
-        // Karnataka PT Act 1976 (amended 2017)
-        if (gross <= 14999) return { ptAmount: 0,   stateCode: "KA", slab: "Nil (≤₹14,999) — KA PT Act 1976" };
-        if (gross <= 29999) return { ptAmount: 150, stateCode: "KA", slab: "₹15,000–₹29,999 → ₹150 — KA PT Act 1976" };
-        return              { ptAmount: 200, stateCode: "KA", slab: "≥₹30,000 → ₹200 — KA PT Act 1976" };
+        // Karnataka PT Act 1976 (amended 2017, continuous thresholds)
+        if (gross < 15000) return { ptAmount: 0,   stateCode: "KA", slab: "Nil (<₹15,000) — KA PT Act 1976" };
+        if (gross < 30000) return { ptAmount: 150, stateCode: "KA", slab: "₹15,000–₹29,999 → ₹150 — KA PT Act 1976" };
+        return                    { ptAmount: 200, stateCode: "KA", slab: "≥₹30,000 → ₹200 — KA PT Act 1976" };
       }
 
       case "TN":
@@ -466,18 +484,21 @@ class StatutoryRulesService {
    * @returns {{ ptAmount: number, stateCode: string, slab: string }}
    */
   calculateCustomPT(grossPay, customSlabs = [], month = 1) {
-    const gross = Math.max(0, Number(grossPay) || 0);
+    const gross = Math.round(Math.max(0, Number(grossPay) || 0));
     const isFeb = Number(month) === 2;
 
     if (!Array.isArray(customSlabs) || customSlabs.length === 0) {
       return { ptAmount: 0, stateCode: "CUSTOM", slab: "Custom PT: No slabs configured" };
     }
 
-    for (const slab of customSlabs) {
+    const sortedSlabs = [...customSlabs].sort((a, b) => (Number(a.min) || 0) - (Number(b.min) || 0));
+    for (const slab of sortedSlabs) {
       const min = Number(slab.min) || 0;
       const max = slab.max !== null && slab.max !== undefined && slab.max !== "" ? Number(slab.max) : Infinity;
       if (gross >= min && gross <= max) {
-        const amt = isFeb && slab.febAmount !== undefined ? Number(slab.febAmount) : Number(slab.amount) || 0;
+        const amt = isFeb && slab.febAmount !== undefined && slab.febAmount !== ""
+          ? Number(slab.febAmount) || 0
+          : Number(slab.amount) || 0;
         return {
           ptAmount: amt,
           stateCode: "CUSTOM",
@@ -530,30 +551,43 @@ class StatutoryRulesService {
       assessmentYear = assessmentYearParam;
     }
 
-    const standardDeduction = 75000;
+    const isOldRegime = String(regime || "New").trim().toUpperCase() === "OLD";
+    const standardDeduction = isOldRegime ? 50000 : 75000;
     const taxableIncome = Math.max(0, annualGross - standardDeduction);
 
     let baseTax = 0;
     let rebate87A = false;
-    let rebateAmount = 0;
 
-    // AY 2026-27 (FY 2025-26 / FY 2026-27)
-    if (assessmentYear === "AY_2026_27" || assessmentYear === "2026_27" || !assessmentYear) {
+    if (isOldRegime) {
+      // Old Tax Regime (General individual < 60 yrs): 0-2.5L Nil, 2.5-5L 5%, 5-10L 20%, >10L 30%; 87A up to 5L
+      if (taxableIncome <= 500000) {
+        rebate87A = taxableIncome > 250000;
+        baseTax = 0;
+      } else {
+        let t = taxableIncome;
+        if (t > 1000000) {
+          baseTax += (t - 1000000) * 0.30;
+          baseTax += 500000 * 0.20;
+          baseTax += 250000 * 0.05;
+        } else if (t > 500000) {
+          baseTax += (t - 500000) * 0.20;
+          baseTax += 250000 * 0.05;
+        }
+      }
+    } else if (assessmentYear === "AY_2026_27" || assessmentYear === "2026_27" || !assessmentYear) {
+      // AY 2026-27 New Regime (Sec 115BAC) with Sec 87A rebate + marginal relief
       if (taxableIncome <= 1200000) {
-        // Section 87A Rebate: Full rebate up to ₹60,000 for taxable income <= ₹12 Lakhs!
         rebate87A = taxableIncome > 400000;
         baseTax = 0;
       } else {
-        // Slabs: 0-4L Nil, 4-8L (4L @ 5% = 20k), 8-12L (4L @ 10% = 40k),
-        // 12-16L (4L @ 15% = 60k), 16-20L (4L @ 20% = 80k), 20-24L (4L @ 25% = 100k), >24L (30%)
         let t = taxableIncome;
         if (t > 2400000) {
           baseTax += (t - 2400000) * 0.30;
-          baseTax += 400000 * 0.25; // 20L - 24L: 100,000
-          baseTax += 400000 * 0.20; // 16L - 20L: 80,000
-          baseTax += 400000 * 0.15; // 12L - 16L: 60,000
-          baseTax += 400000 * 0.10; // 8L - 12L: 40,000
-          baseTax += 400000 * 0.05; // 4L - 8L: 20,000
+          baseTax += 400000 * 0.25;
+          baseTax += 400000 * 0.20;
+          baseTax += 400000 * 0.15;
+          baseTax += 400000 * 0.10;
+          baseTax += 400000 * 0.05;
         } else if (t > 2000000) {
           baseTax += (t - 2000000) * 0.25;
           baseTax += 400000 * 0.20;
@@ -567,12 +601,17 @@ class StatutoryRulesService {
           baseTax += 400000 * 0.05;
         } else if (t > 1200000) {
           baseTax += (t - 1200000) * 0.15;
-          baseTax += 400000 * 0.10; // 40,000
-          baseTax += 400000 * 0.05; // 20,000
+          baseTax += 400000 * 0.10;
+          baseTax += 400000 * 0.05;
+        }
+        // Section 87A Marginal Relief: tax cannot exceed income exceeding ₹12,00,000
+        const excessOverRebate = taxableIncome - 1200000;
+        if (baseTax > excessOverRebate) {
+          baseTax = excessOverRebate;
         }
       }
     } else {
-      // Legacy AY 2025-26 (Finance (No. 2) Act 2024)
+      // Legacy AY 2025-26 New Regime with Sec 87A marginal relief
       if (taxableIncome <= 700000) {
         rebate87A = taxableIncome > 300000;
         baseTax = 0;
@@ -580,10 +619,10 @@ class StatutoryRulesService {
         let t = taxableIncome;
         if (t > 1500000) {
           baseTax += (t - 1500000) * 0.30;
-          baseTax += 300000 * 0.20; // 60,000
-          baseTax += 200000 * 0.15; // 30,000
-          baseTax += 300000 * 0.10; // 30,000
-          baseTax += 400000 * 0.05; // 20,000
+          baseTax += 300000 * 0.20;
+          baseTax += 200000 * 0.15;
+          baseTax += 300000 * 0.10;
+          baseTax += 400000 * 0.05;
         } else if (t > 1200000) {
           baseTax += (t - 1200000) * 0.20;
           baseTax += 200000 * 0.15;
@@ -596,6 +635,10 @@ class StatutoryRulesService {
         } else if (t > 700000) {
           baseTax += (t - 700000) * 0.10;
           baseTax += 400000 * 0.05;
+        }
+        const excessOverRebate = taxableIncome - 700000;
+        if (baseTax > excessOverRebate) {
+          baseTax = excessOverRebate;
         }
       }
     }

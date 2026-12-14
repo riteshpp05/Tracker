@@ -74,7 +74,7 @@
 
 
 import cron, { setLogger } from "node-cron";
-import { exec } from "child_process";
+import { execFile } from "child_process";
 import fs from "fs";
 import path from "path";
 
@@ -125,10 +125,18 @@ function runBackup() {
     return;
   }
 
-  const command = `pg_dump -U "${DB_USER}" -h "${DB_HOST}" -p "${DB_PORT || 5432}" -Fc "${DB_NAME}" -f "${filePath}"`;
+  const args = [
+    "-U", String(DB_USER),
+    "-h", String(DB_HOST),
+    "-p", String(DB_PORT || 5432),
+    "-Fc",
+    String(DB_NAME),
+    "-f", filePath,
+  ];
 
-  exec(
-    command,
+  execFile(
+    "pg_dump",
+    args,
     { env: { ...process.env, PGPASSWORD: DB_PASSWORD } },
     (error, stdout, stderr) => {
       if (error) {
@@ -158,7 +166,9 @@ function cleanupOldBackups() {
 
     console.log(`Checking ${files.length} files for cleanup in ${BACKUP_DIR}`);
 
-    files.forEach((file) => {
+    files
+      .filter((file) => /^timetrack_.*\.dump$/i.test(file))
+      .forEach((file) => {
       const filePath = path.join(BACKUP_DIR, file);
 
       fs.stat(filePath, (err, stats) => {

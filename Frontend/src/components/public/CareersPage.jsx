@@ -21,7 +21,7 @@ import {
   Phone,
   AlertCircle
 } from "lucide-react";
-import axios from "axios";
+import api from "../../services/api";
 import { toast } from "sonner";
 
 export const CareersPage = () => {
@@ -62,9 +62,9 @@ export const CareersPage = () => {
       // Try dedicated careers endpoint first
       let res;
       try {
-        res = await axios.get("/api/public/careers/jobs");
+        res = await api.get("/public/careers/jobs");
       } catch {
-        res = await axios.get("/api/public/jobs");
+        res = await api.get("/public/jobs");
       }
 
       if (res.data && Array.isArray(res.data) && res.data.length > 0) {
@@ -140,7 +140,7 @@ export const CareersPage = () => {
         coverNote: candidateForm.coverNote,
       };
 
-      const res = await axios.post("/api/public/careers/apply", payload);
+      const res = await api.post("/public/careers/apply", payload);
 
       if (res.data?.success) {
         setApplicationResult({
@@ -182,7 +182,7 @@ export const CareersPage = () => {
       setTrackingLoading(true);
       setTrackedApplication(null);
       const code = trackingCodeInput.trim();
-      const res = await axios.get(`/api/public/careers/track/${encodeURIComponent(code)}`);
+      const res = await api.get(`/public/careers/track/${encodeURIComponent(code)}`);
       setTrackedApplication(res.data);
     } catch (err) {
       console.error("Tracking lookup error:", err);

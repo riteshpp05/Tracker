@@ -262,12 +262,12 @@ export function TimesheetHistory() {
               placeholder="Search timesheet records..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9 h-9.5 text-[13px] rounded-xl border-[#E5E7EB]"
+              className="pl-9 h-9 text-[13px] rounded-xl border-[#E5E7EB]"
             />
           </div>
 
           <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="w-full sm:w-[220px] h-9.5 text-[13px] rounded-xl border-[#E5E7EB]">
+            <SelectTrigger className="w-full sm:w-[220px] h-9 text-[13px] rounded-xl border-[#E5E7EB]">
               <SelectValue placeholder="Filter by status" />
             </SelectTrigger>
             <SelectContent data-lenis-prevent="true" className="rounded-xl">

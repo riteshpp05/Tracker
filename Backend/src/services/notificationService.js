@@ -64,30 +64,30 @@ const notifications = {
 
   sendTimesheetReminder: async () => {
     try {
-      const employees = await pool.query(
-        'SELECT employee_id FROM employees WHERE is_active = TRUE'
+      const weekDates = notifications.getWeekDates();
+      const missingRes = await pool.query(
+        `SELECT e.employee_id
+         FROM employees e
+         WHERE e.is_active = TRUE
+           AND NOT EXISTS (
+             SELECT 1
+             FROM daily_timesheet_entries dte
+             JOIN timesheet_status ts ON ts.id = dte.status
+             WHERE dte.employee_id = e.employee_id
+               AND dte.entry_date BETWEEN $1 AND $2
+               AND LOWER(ts.name) IN ('submitted', 'approved', 'manager_approved', 'admin_approved', 'locked')
+           )`,
+        [weekDates.start, weekDates.end]
       );
 
-      const weekDates = notifications.getWeekDates();
-
-      for (const emp of employees.rows) {
-        const timesheet = await pool.query(
-          `SELECT 1 FROM timesheets
-           WHERE employee_id = $1
-             AND week_start_date = $2
-             AND status IN ('SUBMITTED', 'APPROVED')`,
-          [emp.employee_id, weekDates.start]
-        );
-
-        if (timesheet.rows.length === 0) {
-          await notifications.createNotification({
-            employeeId: emp.employee_id,
-            type: 'REMINDER',
-            title: 'Timesheet Reminder',
-            message: 'Please submit your timesheet for this week.',
-            link: '/employee/timesheets/new',
-          });
-        }
+      for (const emp of missingRes.rows) {
+        await notifications.createNotification({
+          employeeId: emp.employee_id,
+          type: 'REMINDER',
+          title: 'Timesheet Reminder',
+          message: 'Please submit your timesheet entries for this week.',
+          link: '/employee/timesheets',
+        });
       }
     } catch (error) {
       console.error('Send reminder error:', error);
@@ -95,10 +95,10 @@ const notifications = {
   },
 
   getWeekDates: () => {
-    const today = new Date();
-    const day = today.getDay();
-    const diff = today.getDate() - day + (day === 0 ? -6 : 1);
-    const monday = new Date(today.setDate(diff));
+    const now = new Date();
+    const day = now.getDay();
+    const monday = new Date(now);
+    monday.setDate(now.getDate() - day + (day === 0 ? -6 : 1));
     const sunday = new Date(monday);
     sunday.setDate(monday.getDate() + 6);
 

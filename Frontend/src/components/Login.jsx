@@ -23,6 +23,8 @@ export function Login() {
   const [isLoading, setIsLoading] = useState(false);
   const [activePersona, setActivePersona] = useState(null);
 
+  const isDemoMode = import.meta.env.VITE_DEMO_MODE === "true";
+
   const DEMO_PERSONAS = [
     {
       role: "HR",
@@ -215,32 +217,34 @@ export function Login() {
             </button>
           </form>
 
-          {/* Discreet demo role selector for testing */}
-          <div className="pt-4 border-t border-slate-100 space-y-2">
-            <div className="flex items-center justify-between text-[11px] text-slate-500">
-              <span className="font-medium text-slate-400">Demo fill</span>
-              <span className="text-[10px] text-slate-400">Click to autofill credentials</span>
+          {/* Discreet demo role selector — strictly gated behind VITE_DEMO_MODE=true */}
+          {isDemoMode && (
+            <div className="pt-4 border-t border-slate-100 space-y-2">
+              <div className="flex items-center justify-between text-[11px] text-slate-500">
+                <span className="font-medium text-slate-400">Demo fill</span>
+                <span className="text-[10px] text-slate-400">Click to autofill credentials</span>
+              </div>
+              <div className="grid grid-cols-4 gap-1.5">
+                {DEMO_PERSONAS.map((p) => {
+                  const isSelected = activePersona === p.role;
+                  return (
+                    <button
+                      key={p.role}
+                      type="button"
+                      onClick={() => handleSelectPersona(p)}
+                      className={`py-1.5 px-2 rounded-md text-[11px] font-medium border transition-colors text-center truncate ${
+                        isSelected
+                          ? "bg-slate-900 text-white border-slate-900 shadow-xs"
+                          : "bg-slate-50 text-slate-600 border-slate-200/80 hover:bg-slate-100 hover:text-slate-900 hover:border-slate-300"
+                      }`}
+                    >
+                      {p.role}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-            <div className="grid grid-cols-4 gap-1.5">
-              {DEMO_PERSONAS.map((p) => {
-                const isSelected = activePersona === p.role;
-                return (
-                  <button
-                    key={p.role}
-                    type="button"
-                    onClick={() => handleSelectPersona(p)}
-                    className={`py-1.5 px-2 rounded-md text-[11px] font-medium border transition-colors text-center truncate ${
-                      isSelected
-                        ? "bg-slate-900 text-white border-slate-900 shadow-2xs"
-                        : "bg-slate-50 text-slate-600 border-slate-200/80 hover:bg-slate-100 hover:text-slate-900 hover:border-slate-300"
-                    }`}
-                  >
-                    {p.role}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          )}
         </div>
 
         {/* Quiet footer below card */}

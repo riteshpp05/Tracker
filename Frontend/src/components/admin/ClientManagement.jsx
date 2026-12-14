@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
+import { sanitizeHttpUrl } from "../../utils/url";
 import { Label } from "../ui/label";
 import { Badge } from "../ui/badge";
 import {
@@ -341,9 +342,9 @@ export function ClientManagement() {
                         {client.spoc_email || "-"}
                       </TableCell>
                       <TableCell className="">
-                        {client.url ? (
+                        {sanitizeHttpUrl(client.url) ? (
                           <a
-                            href={client.url}
+                            href={sanitizeHttpUrl(client.url)}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="text-blue-500 hover:text-blue-700  text-sm"
@@ -351,7 +352,7 @@ export function ClientManagement() {
                             Visit
                           </a>
                         ) : (
-                          "-"
+                          client.url || "-"
                         )}
                       </TableCell>
                       <TableCell className="text-right align-top">
@@ -447,9 +448,9 @@ export function ClientManagement() {
               <div className="flex justify-between">
                 <span className="font-medium text-muted-foreground">URL:</span>
                 <span>
-                  {viewingClient.url ? (
+                  {sanitizeHttpUrl(viewingClient.url) ? (
                     <a
-                      href={viewingClient.url}
+                      href={sanitizeHttpUrl(viewingClient.url)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-blue-500 hover:text-blue-700 underline"
@@ -457,7 +458,7 @@ export function ClientManagement() {
                       {viewingClient.url}
                     </a>
                   ) : (
-                    "-"
+                    viewingClient.url || "-"
                   )}
                 </span>
               </div>

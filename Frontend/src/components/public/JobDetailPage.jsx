@@ -10,7 +10,7 @@ import {
   Send,
   Upload,
 } from "lucide-react";
-import axios from "axios";
+import api from "../../services/api";
 import { toast } from "sonner";
 
 export const JobDetailPage = () => {
@@ -49,7 +49,7 @@ export const JobDetailPage = () => {
     const fetchJob = async () => {
       try {
         setLoading(true);
-        const res = await axios.get(`/api/public/jobs/${slug}`);
+        const res = await api.get(`/public/jobs/${slug}`);
         if (res.data) {
           setJob(res.data);
         } else {
@@ -74,7 +74,7 @@ export const JobDetailPage = () => {
 
     try {
       setSubmitting(true);
-      await axios.post("/api/public/applications", {
+      await api.post("/public/applications", {
         jobId: job?.id || fallbackJob.id,
         candidateName,
         email,

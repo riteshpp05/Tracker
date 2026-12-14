@@ -1,5 +1,23 @@
 import { hashPassword } from "../utils/bcrypt.js";
 import pool from "../config/database.js";
+import { DEMO_USERS, isDemoMode } from "../config/auth.js";
+
+const SAFE_EMPLOYEE_RETURNING = `
+  employee_id,
+  employee_code,
+  first_name,
+  last_name,
+  email,
+  role,
+  department,
+  designation,
+  module_manager_id,
+  doj,
+  separation_date,
+  is_active,
+  created_at,
+  updated_at
+`;
 
 // ====================================
 // Helper: Resolve Manager ID
@@ -240,61 +258,16 @@ export const getAllEmployees = async (req, res) => {
       count: all.length,
     });
   } catch (error) {
-    console.warn("getAllEmployees fallback:", error.message);
-    const demoEmployees = [
-      {
-        employee_id: "e0000000-0000-0000-0000-000000000001",
-        employee_code: "SH-001",
-        first_name: "Ritesh",
-        last_name: "Shende",
-        email: "admin@shendeindustries.com",
-        role_name: "ADMIN",
-        department_name: "Executive Management",
-        designation: "Managing Director & CEO",
-        doj: "2020-01-01",
-        is_active: true,
-      },
-      {
-        employee_id: "e0000000-0000-0000-0000-000000000002",
-        employee_code: "SH-002",
-        first_name: "Priya",
-        last_name: "Deshmukh",
-        email: "hr@shendeindustries.com",
-        role_name: "HR",
-        department_name: "Human Resources",
-        designation: "Head of Human Resources",
-        doj: "2021-03-15",
-        is_active: true,
-      },
-      {
-        employee_id: "e0000000-0000-0000-0000-000000000003",
-        employee_code: "SH-003",
-        first_name: "Suresh",
-        last_name: "Kulkarni",
-        email: "manager@shendeindustries.com",
-        role_name: "MANAGER",
-        department_name: "Industrial Automation",
-        designation: "General Manager - Operations",
-        doj: "2021-06-01",
-        is_active: true,
-      },
-      {
-        employee_id: "e0000000-0000-0000-0000-000000000004",
-        employee_code: "SH-004",
-        first_name: "Vikram",
-        last_name: "Patil",
-        email: "employee@shendeindustries.com",
-        role_name: "EMPLOYEE",
-        department_name: "Logistics & Delivery",
-        designation: "Lead Automation Engineer",
-        doj: "2022-09-10",
-        is_active: true,
-      },
-    ];
-    res.json({
-      employees: demoEmployees,
-      count: demoEmployees.length,
-    });
+    if (isDemoMode()) {
+      console.warn("getAllEmployees demo fallback:", error.message);
+      const demoEmployees = Object.values(DEMO_USERS);
+      return res.json({
+        employees: demoEmployees,
+        count: demoEmployees.length,
+      });
+    }
+    console.error("getAllEmployees error:", error);
+    return res.status(500).json({ error: "Failed to fetch employees" });
   }
 };
 
@@ -390,7 +363,19 @@ export const getEmployeeById = async (req, res) => {
     if (empResult.rows.length === 0)
       return res.status(404).json({ error: "Employee not found" });
 
-    res.json(empResult.rows[0]);
+    const target = empResult.rows[0];
+    const callerRole = req.user?.role;
+    const callerId = req.user?.id;
+    if (
+      callerRole !== "ADMIN" &&
+      callerRole !== "HR" &&
+      target.employee_id !== callerId &&
+      !(callerRole === "MANAGER" && target.module_manager_id === callerId)
+    ) {
+      return res.status(403).json({ error: "Access denied" });
+    }
+
+    res.json(target);
   } catch (error) {
     console.error("getEmployeeById error:", error);
     res.status(500).json({ error: "Failed to fetch employee" });
@@ -451,7 +436,7 @@ export const createEmployee = async (req, res) => {
         module_manager_id,
         is_active
       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-      RETURNING *
+      RETURNING ${SAFE_EMPLOYEE_RETURNING}
     `;
 
     // If separation_date is set, force inactive at creation
@@ -477,6 +462,9 @@ export const createEmployee = async (req, res) => {
       employee: result.rows[0],
     });
   } catch (error) {
+    if (error.code === "23505") {
+      return res.status(409).json({ error: "Email or employee code already exists" });
+    }
     console.error("createEmployee error:", error);
     res.status(error.statusCode || 500).json({
       error: error.message || "Failed to create employee",
@@ -599,7 +587,7 @@ export const updateEmployee = async (req, res) => {
       UPDATE employees 
       SET ${setClause}, updated_at = NOW() 
       WHERE employee_id = $1 
-      RETURNING *
+      RETURNING ${SAFE_EMPLOYEE_RETURNING}
     `;
 
     const updatedRes = await pool.query(updateQuery, [id, ...values]);
@@ -609,6 +597,9 @@ export const updateEmployee = async (req, res) => {
       employee: updatedRes.rows[0],
     });
   } catch (error) {
+    if (error.code === "23505") {
+      return res.status(409).json({ error: "Email or employee code already exists" });
+    }
     console.error("updateEmployee error:", error);
     res.status(error.statusCode || 500).json({
       error: error.message || "Failed to update employee",

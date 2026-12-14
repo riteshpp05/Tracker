@@ -60,9 +60,9 @@ const router = express.Router();
 // Public routes - No authentication required
 
 router.use((req, res, next) => {
-  console.log("** Request Received **");
-
-  console.log(`[${new Date().toISOString()}] ${req.method} ${req.url}`);
+  if (process.env.NODE_ENV === "development") {
+    console.log(`[${new Date().toISOString()}] ${req.method} ${req.url}`);
+  }
   next();
 });
 
@@ -170,40 +170,6 @@ router.get("/health", (req, res) => {
     status: "OK",
     timestamp: new Date().toISOString(),
     environment: process.env.NODE_ENV || "development",
-    securityLayers: {
-      authentication: "JWT Token",
-      roleBasedAccess: "ADMIN | MANAGER | EMPLOYEE",
-      resourceValidation: "Project/Ticket ownership",
-      auditLogging: "Enabled",
-    },
-    assignmentTables: {
-      employeeAssignments: "ticket_assignments",
-      managerAssignments: "ticket_manager_scope",
-    },
-    managerPages: {
-      myTickets: "/api/timesheet-entries/my-tickets",
-      manageTickets: "/api/tickets/manager/projects-tickets",
-      assignTickets:
-        "/api/manager-ticket-assignments/:id/projects-with-tickets",
-    },
-    adminPages: {
-      assignTickets: {
-        getAllAssignees: "/api/ticket-assignments/all-assignees",
-        assignToUser: "/api/ticket-assignments/assign-employee",
-        getEmployeeAssignments: "/api/ticket-assignments/:ticketId",
-        getManagerAssignments:
-          "/api/ticket-assignments/ticket/:ticketId/managers",
-        removeEmployeeAssignment: "/api/ticket-assignments/:assignmentId",
-        removeManagerAssignment:
-          "/api/ticket-assignments/manager-scope/:scopeId",
-          timesheetReportRoutes: {
-            filterOptions: "/api/timesheet-report/filter-options",
-            groupedReport: "/api/timesheet-report/grouped",
-            employeeSummary: "/api/timesheet-report/employee-summary",
-            projectSummary: "/api/timesheet-report/project-summary",
-      },
-    },
-    },
   });
 });
 

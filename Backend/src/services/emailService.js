@@ -1,17 +1,30 @@
 // src/services/emailService.js
 import nodemailer from "nodemailer";
 
-export const createTransporter = () =>
-  nodemailer.createTransport({
-    host: "smtp.office365.com",
-    port: 587,
+let cachedTransporter = null;
+
+export const createTransporter = () => {
+  if (cachedTransporter) return cachedTransporter;
+  if (!process.env.OUTLOOK_EMAIL || !process.env.OUTLOOK_PASSWORD) {
+    throw new Error("Email transport not configured: OUTLOOK_EMAIL and OUTLOOK_PASSWORD are required.");
+  }
+  cachedTransporter = nodemailer.createTransport({
+    host: process.env.SMTP_HOST || "smtp.office365.com",
+    port: Number(process.env.SMTP_PORT) || 587,
     secure: false,
+    pool: true,
+    maxConnections: 3,
     auth: {
       user: process.env.OUTLOOK_EMAIL,
       pass: process.env.OUTLOOK_PASSWORD,
     },
-    tls: { ciphers: "SSLv3", rejectUnauthorized: false },
+    tls: {
+      minVersion: "TLSv1.2",
+      rejectUnauthorized: true,
+    },
   });
+  return cachedTransporter;
+};
 
 export const verifyConnection = async () => {
   await createTransporter().verify();

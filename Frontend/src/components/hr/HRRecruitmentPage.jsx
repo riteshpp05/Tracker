@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
+import { sanitizeHttpUrl } from "../../utils/url";
 
 const STAGES = [
   "All",
@@ -37,13 +38,16 @@ const STAGES = [
 ];
 
 const STAGE_COLORS = {
-  Applied: "bg-slate-100 text-slate-700 border-slate-200",
-  Screening: "bg-sky-50 text-sky-700 border-sky-200",
-  Interview: "bg-amber-50 text-amber-700 border-amber-200",
-  Assessment: "bg-purple-50 text-purple-700 border-purple-200",
-  Offer: "bg-indigo-50 text-indigo-700 border-indigo-200",
-  Hired: "bg-emerald-50 text-emerald-700 border-emerald-200",
-  Rejected: "bg-rose-50 text-rose-700 border-rose-200",
+  APPLIED: "bg-slate-100 text-slate-700 border-slate-200",
+  SCREENING: "bg-sky-50 text-sky-700 border-sky-200",
+  TECHNICAL: "bg-amber-50 text-amber-700 border-amber-200",
+  INTERVIEW: "bg-amber-50 text-amber-700 border-amber-200",
+  HR: "bg-purple-50 text-purple-700 border-purple-200",
+  ASSESSMENT: "bg-purple-50 text-purple-700 border-purple-200",
+  OFFER: "bg-indigo-50 text-indigo-700 border-indigo-200",
+  HIRED: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  ONBOARDED: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  REJECTED: "bg-rose-50 text-rose-700 border-rose-200",
 };
 
 export default function HRRecruitmentPage() {
@@ -128,9 +132,10 @@ export default function HRRecruitmentPage() {
 
   const getNextStage = (currStage) => {
     const upper = (currStage || "").toUpperCase();
-    if (upper === "SCREENING" || upper === "APPLIED") return "TECHNICAL";
-    if (upper === "TECHNICAL" || upper === "INTERVIEW") return "HR";
-    if (upper === "HR" || upper === "ASSESSMENT") return "OFFER";
+    if (upper === "APPLIED") return "Screening";
+    if (upper === "SCREENING") return "Interview";
+    if (upper === "TECHNICAL" || upper === "INTERVIEW") return "Assessment";
+    if (upper === "HR" || upper === "ASSESSMENT") return "Offer";
     if (upper === "OFFER") return "ONBOARD";
     return null;
   };
@@ -155,9 +160,9 @@ export default function HRRecruitmentPage() {
       salaryMode: "MODE_A_NET_TO_CTC",
       targetNetMonthly: 26000,
       approvedAnnualCtc: 420000,
-      panNumber: "AAACS1234P",
-      uanNumber: "100900800700",
-      initialPassword: "Welcome@Shende2026",
+      panNumber: "",
+      uanNumber: "",
+      initialPassword: "",
     });
   };
 
@@ -220,7 +225,9 @@ export default function HRRecruitmentPage() {
       app.candidate_name?.toLowerCase().includes(search.toLowerCase()) ||
       app.email?.toLowerCase().includes(search.toLowerCase()) ||
       app.job_title?.toLowerCase().includes(search.toLowerCase());
-    const matchesStage = selectedStage === "All" || app.stage === selectedStage;
+    const matchesStage =
+      selectedStage === "All" ||
+      String(app.stage || "").toUpperCase() === selectedStage.toUpperCase();
     const matchesJob = selectedJobId === "All" || app.job_id === selectedJobId;
     return matchesSearch && matchesStage && matchesJob;
   });
@@ -408,7 +415,7 @@ export default function HRRecruitmentPage() {
                         <td className="py-3 px-4">
                           <span
                             className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border ${
-                              STAGE_COLORS[app.stage] || "bg-slate-100 text-slate-700 border-slate-200"
+                              STAGE_COLORS[String(app.stage || "").toUpperCase()] || "bg-slate-100 text-slate-700 border-slate-200"
                             }`}
                           >
                             {app.stage}
@@ -416,11 +423,11 @@ export default function HRRecruitmentPage() {
                         </td>
                         <td className="py-3 px-4 text-[11px] text-slate-500">
                           <div>{app.phone}</div>
-                          {app.portfolio_url && (
+                          {sanitizeHttpUrl(app.portfolio_url) && (
                             <a
-                              href={app.portfolio_url}
+                              href={sanitizeHttpUrl(app.portfolio_url)}
                               target="_blank"
-                              rel="noreferrer"
+                              rel="noopener noreferrer"
                               className="text-[#635BFF] hover:underline inline-flex items-center gap-0.5"
                             >
                               Portfolio <ExternalLink className="w-2.5 h-2.5" />
@@ -603,21 +610,21 @@ export default function HRRecruitmentPage() {
                   Attachments & Portfolio
                 </span>
                 <div className="flex gap-2">
-                  {selectedApp.resume_url && (
+                  {sanitizeHttpUrl(selectedApp.resume_url) && (
                     <a
-                      href={selectedApp.resume_url}
+                      href={sanitizeHttpUrl(selectedApp.resume_url)}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 text-xs font-medium rounded-lg text-slate-700 dark:text-slate-200"
                     >
                       <FileText className="w-3.5 h-3.5" /> View Resume
                     </a>
                   )}
-                  {selectedApp.portfolio_url && (
+                  {sanitizeHttpUrl(selectedApp.portfolio_url) && (
                     <a
-                      href={selectedApp.portfolio_url}
+                      href={sanitizeHttpUrl(selectedApp.portfolio_url)}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 text-xs font-medium rounded-lg text-slate-700 dark:text-slate-200"
                     >
                       <ExternalLink className="w-3.5 h-3.5" /> View Portfolio

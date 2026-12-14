@@ -7,7 +7,7 @@ import {
   CheckCircle2,
   Building,
 } from "lucide-react";
-import axios from "axios";
+import api from "../../services/api";
 import { toast } from "sonner";
 
 export const ContactPage = () => {
@@ -23,7 +23,7 @@ export const ContactPage = () => {
     e.preventDefault();
     try {
       setSubmitting(true);
-      await axios.post("/api/public/contact", {
+      await api.post("/public/contact", {
         name,
         email,
         phone,

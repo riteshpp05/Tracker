@@ -1,6 +1,29 @@
 // Backend/src/controllers/attendanceController.js
 import pool from "../config/database.js";
+import { isDemoMode } from "../config/auth.js";
 import { geofenceService } from "../services/geofenceService.js";
+
+const OFFICE_TIMEZONE = process.env.OFFICE_TIMEZONE || "Asia/Kolkata";
+
+function getLocalPunchContext(now = new Date()) {
+  const dateFmt = new Intl.DateTimeFormat("en-CA", {
+    timeZone: OFFICE_TIMEZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  const timeFmt = new Intl.DateTimeFormat("en-GB", {
+    timeZone: OFFICE_TIMEZONE,
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+  const ymd = dateFmt.format(now);
+  const [hourStr, minStr] = timeFmt.format(now).split(":");
+  const hour = Number(hourStr) || 0;
+  const minute = Number(minStr) || 0;
+  return { today: ymd, hour, minute };
+}
 
 class AttendanceController {
   /**
@@ -9,7 +32,7 @@ class AttendanceController {
   async getTodayStatus(req, res) {
     try {
       const employeeId = req.user.id;
-      const today = new Date().toISOString().split("T")[0];
+      const { today } = getLocalPunchContext();
 
       const logRes = await pool.query(
         `SELECT * FROM attendance_logs WHERE employee_id = $1 AND punch_date = $2`,
@@ -64,21 +87,25 @@ class AttendanceController {
         },
       });
     } catch (err) {
-      console.warn("[Attendance] Error in getTodayStatus, using fallback:", err.message);
-      res.json({
-        success: true,
-        data: {
-          hasCheckedIn: false,
-          hasCheckedOut: false,
-          isOnBreak: false,
-          checkInTime: null,
-          checkOutTime: null,
-          totalWorkMinutes: 0,
-          totalBreakMinutes: 0,
-          workMode: "OFFICE",
-          isGeofenceCompliant: true,
-        },
-      });
+      if (isDemoMode()) {
+        console.warn("[Attendance] getTodayStatus demo fallback:", err.message);
+        return res.json({
+          success: true,
+          data: {
+            hasCheckedIn: false,
+            hasCheckedOut: false,
+            isOnBreak: false,
+            checkInTime: null,
+            checkOutTime: null,
+            totalWorkMinutes: 0,
+            totalBreakMinutes: 0,
+            workMode: "OFFICE",
+            isGeofenceCompliant: true,
+          },
+        });
+      }
+      console.error("Error in getTodayStatus:", err);
+      res.status(500).json({ success: false, error: "Failed to load today's attendance status" });
     }
   }
 
@@ -88,7 +115,8 @@ class AttendanceController {
   async checkIn(req, res) {
     try {
       const employeeId = req.user.id;
-      const today = new Date().toISOString().split("T")[0];
+      const now = new Date();
+      const { today, hour, minute } = getLocalPunchContext(now);
       const { latitude, longitude, address, workMode: requestedMode, notes } = req.body;
 
       // Check for duplicate check-in
@@ -104,19 +132,25 @@ class AttendanceController {
         });
       }
 
-      // Geofence check
-      let isGeofenceCompliant = true;
-      let detectedWorkMode = requestedMode || "OFFICE";
+      // Geofence check: punches without verified GPS coordinates cannot claim OFFICE geofence compliance
+      const hasCoords =
+        latitude !== undefined &&
+        latitude !== null &&
+        latitude !== "" &&
+        longitude !== undefined &&
+        longitude !== null &&
+        longitude !== "";
+      let isGeofenceCompliant = false;
+      let detectedWorkMode = requestedMode === "WFH" ? "WFH" : "REMOTE";
 
-      if (latitude && longitude) {
-        const geoCheck = await geofenceService.evaluateLocation(latitude, longitude);
+      if (hasCoords) {
+        const geoCheck = await geofenceService.evaluateLocation(Number(latitude), Number(longitude));
         isGeofenceCompliant = geoCheck.isCompliant;
         detectedWorkMode = geoCheck.workMode;
       }
 
-      // Check for late arrival (Standard office starts at 09:30 AM local)
-      const now = new Date();
-      const isLate = now.getHours() > 9 || (now.getHours() === 9 && now.getMinutes() > 45);
+      // Check for late arrival (Standard office starts at 09:30 AM, grace until 09:45 AM IST)
+      const isLate = hour > 9 || (hour === 9 && minute > 45);
       const attendanceStatus = isLate ? "LATE" : "PRESENT";
 
       const insertRes = await pool.query(
@@ -129,9 +163,9 @@ class AttendanceController {
         [
           employeeId,
           today,
-          latitude || null,
-          longitude || null,
-          address || (isGeofenceCompliant ? "Shende Industries Baner Corporate Office" : "Remote / External Location"),
+          hasCoords ? Number(latitude) : null,
+          hasCoords ? Number(longitude) : null,
+          address || (isGeofenceCompliant ? "Shende Industries Baner Corporate Office" : "Remote / External Location (Unverified GPS)"),
           isGeofenceCompliant,
           detectedWorkMode,
           attendanceStatus,
@@ -143,24 +177,29 @@ class AttendanceController {
       res.status(201).json({
         success: true,
         data: insertRes.rows[0],
-        message: `Successfully checked in at ${now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} (${detectedWorkMode})`,
+        message: `Successfully checked in at ${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")} IST (${detectedWorkMode})`,
       });
     } catch (err) {
-      console.warn("[Attendance] checkIn failed, fallback active:", err.message);
-      res.status(201).json({
-        success: true,
-        data: {
-          id: "att-demo-" + Date.now(),
-          employee_id: req.user.id,
-          punch_date: new Date().toISOString().split("T")[0],
-          check_in_time: new Date().toISOString(),
-          check_in_address: "Shende Industries Baner Corporate Office",
-          is_geofence_compliant: true,
-          work_mode: "OFFICE",
-          status: "PRESENT",
-        },
-        message: "Successfully checked in (Shende Industries HQ)",
-      });
+      if (isDemoMode()) {
+        console.warn("[Attendance] checkIn demo fallback:", err.message);
+        const { today } = getLocalPunchContext();
+        return res.status(201).json({
+          success: true,
+          data: {
+            id: "att-demo-" + Date.now(),
+            employee_id: req.user.id,
+            punch_date: today,
+            check_in_time: new Date().toISOString(),
+            check_in_address: "Shende Industries Baner Corporate Office",
+            is_geofence_compliant: true,
+            work_mode: "OFFICE",
+            status: "PRESENT",
+          },
+          message: "Successfully checked in (demo mode)",
+        });
+      }
+      console.error("Error in checkIn:", err);
+      res.status(500).json({ success: false, error: "Failed to check in" });
     }
   }
 
@@ -170,7 +209,7 @@ class AttendanceController {
   async checkOut(req, res) {
     try {
       const employeeId = req.user.id;
-      const today = new Date().toISOString().split("T")[0];
+      const { today } = getLocalPunchContext();
       const { latitude, longitude, address, notes } = req.body;
 
       const logRes = await pool.query(
@@ -243,11 +282,15 @@ class AttendanceController {
         message: `Successfully checked out. Total logged work: ${hours} hours.`,
       });
     } catch (err) {
-      console.warn("[Attendance] checkOut failed, fallback active:", err.message);
-      res.json({
-        success: true,
-        message: "Successfully checked out. Total logged work: 8.5 hours.",
-      });
+      if (isDemoMode()) {
+        console.warn("[Attendance] checkOut demo fallback:", err.message);
+        return res.json({
+          success: true,
+          message: "Successfully checked out. Total logged work: 8.5 hours (demo mode).",
+        });
+      }
+      console.error("Error in checkOut:", err);
+      res.status(500).json({ success: false, error: "Failed to check out" });
     }
   }
 
@@ -257,7 +300,7 @@ class AttendanceController {
   async startBreak(req, res) {
     try {
       const employeeId = req.user.id;
-      const today = new Date().toISOString().split("T")[0];
+      const { today } = getLocalPunchContext();
       const { breakType = "TEA" } = req.body;
 
       const logRes = await pool.query(
@@ -305,7 +348,7 @@ class AttendanceController {
   async endBreak(req, res) {
     try {
       const employeeId = req.user.id;
-      const today = new Date().toISOString().split("T")[0];
+      const { today } = getLocalPunchContext();
 
       const logRes = await pool.query(
         `SELECT id, total_break_minutes FROM attendance_logs WHERE employee_id = $1 AND punch_date = $2`,
@@ -398,23 +441,27 @@ class AttendanceController {
         },
       });
     } catch (err) {
-      console.warn("[Attendance] Error in getMyAttendanceHistory fallback:", err.message);
-      res.json({
-        success: true,
-        data: {
-          month: Number(req.query.month) || new Date().getMonth() + 1,
-          year: Number(req.query.year) || new Date().getFullYear(),
-          stats: {
-            totalDays: 22,
-            presentCount: 21,
-            officeCount: 19,
-            remoteCount: 2,
-            lateCount: 1,
-            avgHoursPerDay: "8.6",
+      if (isDemoMode()) {
+        console.warn("[Attendance] getMyAttendanceHistory demo fallback:", err.message);
+        return res.json({
+          success: true,
+          data: {
+            month: Number(req.query.month) || new Date().getMonth() + 1,
+            year: Number(req.query.year) || new Date().getFullYear(),
+            stats: {
+              totalDays: 22,
+              presentCount: 21,
+              officeCount: 19,
+              remoteCount: 2,
+              lateCount: 1,
+              avgHoursPerDay: "8.6",
+            },
+            logs: [],
           },
-          logs: [],
-        },
-      });
+        });
+      }
+      console.error("Error in getMyAttendanceHistory:", err);
+      res.status(500).json({ success: false, error: "Failed to load attendance history" });
     }
   }
 
@@ -423,7 +470,8 @@ class AttendanceController {
    */
   async getAttendanceMasterRegister(req, res) {
     try {
-      const date = req.query.date || new Date().toISOString().split("T")[0];
+      const { today } = getLocalPunchContext();
+      const date = req.query.date || today;
       const department = req.query.department;
       const workMode = req.query.workMode;
 
@@ -431,14 +479,24 @@ class AttendanceController {
         SELECT 
           al.*,
           e.employee_code, e.first_name, e.last_name, e.email, e.avatar_url,
-          d.name AS department_name, des.name AS designation_name
+          d.name AS department_name, e.designation AS designation_name
         FROM employees e
         LEFT JOIN attendance_logs al ON al.employee_id = e.employee_id AND al.punch_date = $1
         LEFT JOIN departments d ON d.id = e.department
-        LEFT JOIN designations des ON des.name = e.designation
         WHERE e.is_active = TRUE
       `;
       const params = [date];
+
+      if (req.user?.role === "MANAGER") {
+        params.push(req.user.id);
+        const mgrIdx = params.length;
+        if (req.user.departmentId) {
+          params.push(req.user.departmentId);
+          query += ` AND (e.module_manager_id = $${mgrIdx} OR e.department = $${params.length})`;
+        } else {
+          query += ` AND e.module_manager_id = $${mgrIdx}`;
+        }
+      }
 
       if (department) {
         params.push(department);
@@ -459,7 +517,7 @@ class AttendanceController {
       const presentCount = result.rows.filter((r) => r.id && (r.status === "PRESENT" || r.status === "LATE")).length;
       const lateCount = result.rows.filter((r) => r.status === "LATE").length;
       const officeCount = result.rows.filter((r) => r.work_mode === "OFFICE").length;
-      const remoteCount = result.rows.filter((r) => r.work_mode === "REMOTE").length;
+      const remoteCount = result.rows.filter((r) => r.work_mode === "REMOTE" || r.work_mode === "WFH").length;
       const notPunchedCount = totalEmployees - presentCount;
 
       res.json({
@@ -478,83 +536,88 @@ class AttendanceController {
         },
       });
     } catch (err) {
-      console.warn("[Attendance] Error in getAttendanceMasterRegister fallback:", err.message);
-      res.json({
-        success: true,
-        data: {
-          date: req.query.date || new Date().toISOString().split("T")[0],
-          stats: {
-            totalEmployees: 48,
-            presentCount: 44,
-            notPunchedCount: 4,
-            lateCount: 2,
-            officeCount: 39,
-            remoteCount: 5,
+      if (isDemoMode()) {
+        console.warn("[Attendance] getAttendanceMasterRegister demo fallback:", err.message);
+        const { today } = getLocalPunchContext();
+        return res.json({
+          success: true,
+          data: {
+            date: req.query.date || today,
+            stats: {
+              totalEmployees: 48,
+              presentCount: 44,
+              notPunchedCount: 4,
+              lateCount: 2,
+              officeCount: 39,
+              remoteCount: 5,
+            },
+            records: [
+              {
+                id: "att-001",
+                employee_code: "SH-001",
+                first_name: "Ritesh",
+                last_name: "Shende",
+                email: "admin@shendeindustries.com",
+                department_name: "Executive Management",
+                designation_name: "Managing Director & CEO",
+                status: "PRESENT",
+                work_mode: "OFFICE",
+                check_in_time: "09:15:00",
+                check_out_time: null,
+                check_in_address: "Shende Industries Baner Corporate Office",
+                is_geofence_compliant: true
+              },
+              {
+                id: "att-002",
+                employee_code: "SH-002",
+                first_name: "Priya",
+                last_name: "Deshmukh",
+                email: "hr@shendeindustries.com",
+                department_name: "Human Resources",
+                designation_name: "Head of Human Resources",
+                status: "PRESENT",
+                work_mode: "OFFICE",
+                check_in_time: "09:20:00",
+                check_out_time: null,
+                check_in_address: "Shende Industries Baner Corporate Office",
+                is_geofence_compliant: true
+              },
+              {
+                id: "att-003",
+                employee_code: "SH-003",
+                first_name: "Suresh",
+                last_name: "Kulkarni",
+                email: "manager@shendeindustries.com",
+                department_name: "Industrial Automation",
+                designation_name: "General Manager - Operations",
+                status: "PRESENT",
+                work_mode: "OFFICE",
+                check_in_time: "09:10:00",
+                check_out_time: null,
+                check_in_address: "Shende Industries Baner Corporate Office",
+                is_geofence_compliant: true
+              },
+              {
+                id: "att-004",
+                employee_code: "SH-004",
+                first_name: "Vikram",
+                last_name: "Patil",
+                email: "employee@shendeindustries.com",
+                department_name: "Logistics & Delivery",
+                designation_name: "Lead Automation Engineer",
+                status: "PRESENT",
+                work_mode: "OFFICE",
+                check_in_time: "09:30:00",
+                check_out_time: null,
+                check_in_address: "Shende Industries Baner Corporate Office",
+                is_geofence_compliant: true
+              }
+            ],
           },
-          records: [
-            {
-              id: "att-001",
-              employee_code: "SH-001",
-              first_name: "Ritesh",
-              last_name: "Shende",
-              email: "admin@shendeindustries.com",
-              department_name: "Executive Management",
-              designation_name: "Managing Director & CEO",
-              status: "PRESENT",
-              work_mode: "OFFICE",
-              check_in_time: "09:15:00",
-              check_out_time: null,
-              check_in_address: "Shende Industries Baner Corporate Office",
-              is_geofence_compliant: true
-            },
-            {
-              id: "att-002",
-              employee_code: "SH-002",
-              first_name: "Priya",
-              last_name: "Deshmukh",
-              email: "hr@shendeindustries.com",
-              department_name: "Human Resources",
-              designation_name: "Head of Human Resources",
-              status: "PRESENT",
-              work_mode: "OFFICE",
-              check_in_time: "09:20:00",
-              check_out_time: null,
-              check_in_address: "Shende Industries Baner Corporate Office",
-              is_geofence_compliant: true
-            },
-            {
-              id: "att-003",
-              employee_code: "SH-003",
-              first_name: "Suresh",
-              last_name: "Kulkarni",
-              email: "manager@shendeindustries.com",
-              department_name: "Industrial Automation",
-              designation_name: "General Manager - Operations",
-              status: "PRESENT",
-              work_mode: "OFFICE",
-              check_in_time: "09:10:00",
-              check_out_time: null,
-              check_in_address: "Shende Industries Baner Corporate Office",
-              is_geofence_compliant: true
-            },
-            {
-              id: "att-004",
-              employee_code: "SH-004",
-              first_name: "Vikram",
-              last_name: "Patil",
-              email: "employee@shendeindustries.com",
-              department_name: "Logistics & Delivery",
-              designation_name: "Lead Automation Engineer",
-              status: "PRESENT",
-              work_mode: "OFFICE",
-              check_in_time: "09:30:00",
-              check_out_time: null,
-              check_in_address: "Shende Industries Baner Corporate Office",
-              is_geofence_compliant: true
-            }
-          ],
-        },
-      });
+        });
+      }
+      console.error("Error in getAttendanceMasterRegister:", err);
+      res.status(500).json({ success: false, error: "Failed to load attendance register" });
     }
   }
 
@@ -618,6 +681,16 @@ class AttendanceController {
           ORDER BY ar.created_at DESC
         `;
         params = [req.user.id];
+      } else if (req.user.role === "MANAGER") {
+        query = `
+          SELECT ar.*, e.first_name, e.last_name, e.employee_code, d.name AS department_name
+          FROM attendance_regularizations ar
+          JOIN employees e ON e.employee_id = ar.employee_id
+          LEFT JOIN departments d ON d.id = e.department
+          WHERE e.module_manager_id = $1 OR e.department = $2
+          ORDER BY ar.created_at DESC
+        `;
+        params = [req.user.id, req.user.departmentId || -1];
       } else {
         query = `
           SELECT ar.*, e.first_name, e.last_name, e.employee_code, d.name AS department_name
@@ -640,28 +713,51 @@ class AttendanceController {
    * Approve / Reject Regularization Request
    */
   async reviewRegularization(req, res) {
+    const client = await pool.connect();
     try {
       const { id } = req.params;
-      const { status, reviewerComments } = req.body; // 'APPROVED' or 'REJECTED'
+      const { status, reviewerComments } = req.body || {}; // 'APPROVED' or 'REJECTED'
       const reviewerId = req.user.id;
 
       if (!["APPROVED", "REJECTED"].includes(status)) {
         return res.status(400).json({ success: false, error: "Status must be APPROVED or REJECTED" });
       }
 
-      const regRes = await pool.query(
-        `SELECT * FROM attendance_regularizations WHERE id = $1`,
+      await client.query("BEGIN");
+
+      const regRes = await client.query(
+        `SELECT ar.*, e.module_manager_id, e.department
+         FROM attendance_regularizations ar
+         JOIN employees e ON e.employee_id = ar.employee_id
+         WHERE ar.id = $1 FOR UPDATE`,
         [id]
       );
 
       if (regRes.rows.length === 0) {
+        await client.query("ROLLBACK");
         return res.status(404).json({ success: false, error: "Regularization request not found" });
       }
 
       const reg = regRes.rows[0];
+      if (reg.status !== "PENDING") {
+        await client.query("ROLLBACK");
+        return res.status(400).json({ success: false, error: `Regularization request is already ${reg.status}` });
+      }
+
+      if (String(reg.employee_id).toLowerCase() === String(reviewerId).toLowerCase()) {
+        await client.query("ROLLBACK");
+        return res.status(403).json({ success: false, error: "Self-review prohibited: you cannot approve or reject your own regularization." });
+      }
+
+      if (req.user?.role === "MANAGER") {
+        if (reg.module_manager_id !== reviewerId && reg.department !== req.user.departmentId) {
+          await client.query("ROLLBACK");
+          return res.status(403).json({ success: false, error: "Access denied. You can only review regularizations for your team or department." });
+        }
+      }
 
       // Update regularization status
-      await pool.query(
+      await client.query(
         `UPDATE attendance_regularizations SET
            status = $1,
            reviewed_by = $2,
@@ -677,7 +773,7 @@ class AttendanceController {
         const outTime = new Date(reg.requested_check_out);
         const workMin = Math.max(0, Math.round((outTime - inTime) / 60000));
 
-        await pool.query(
+        await client.query(
           `INSERT INTO attendance_logs (
              employee_id, punch_date, check_in_time, check_out_time,
              total_work_minutes, status, notes
@@ -692,13 +788,17 @@ class AttendanceController {
         );
       }
 
+      await client.query("COMMIT");
       res.json({
         success: true,
         message: `Regularization request ${status.toLowerCase()} successfully`,
       });
     } catch (err) {
+      await client.query("ROLLBACK").catch(() => {});
       console.error("Error in reviewRegularization:", err);
       res.status(500).json({ success: false, error: "Failed to review regularization request" });
+    } finally {
+      client.release();
     }
   }
 }

@@ -33,6 +33,8 @@ export const BulkImportPage = () => {
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
 
+  const [promoting, setPromoting] = useState(false);
+
   useEffect(() => {
     if (activeTab === "staging") {
       loadStagingRecords();
@@ -50,6 +52,19 @@ export const BulkImportPage = () => {
       toast.error("Failed to load staged import records");
     } finally {
       setStagingLoading(false);
+    }
+  };
+
+  const handlePromotePending = async () => {
+    setPromoting(true);
+    try {
+      const res = await payrollService.promoteStagedImports();
+      toast.success(res.message || "Promoted pending records to active employees");
+      await loadStagingRecords();
+    } catch (err) {
+      toast.error(err.response?.data?.error || "Failed to promote staged employees");
+    } finally {
+      setPromoting(false);
     }
   };
 
@@ -142,10 +157,11 @@ export const BulkImportPage = () => {
       }
 
       const csvContent = headers.join(",") + "\n" + rows.join("\n");
-      const buffer = new TextEncoder().encode(csvContent);
+      const syntheticFile = new File([csvContent], "synthetic_300_workforce_stress_test.csv", { type: "text/csv" });
+      const buffer = await syntheticFile.arrayBuffer();
       const res = await payrollService.previewBulkImport(buffer);
       setPreviewData(res);
-      setFile({ name: "synthetic_300_workforce_stress_test.csv" });
+      setFile(syntheticFile);
       toast.success("Generated 300 realistic employee records for stress testing!");
     } catch (err) {
       toast.error("Failed to generate test workforce");
@@ -390,15 +406,24 @@ export const BulkImportPage = () => {
               ))}
             </div>
 
-            <div className="relative w-full sm:w-64">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-              <input
-                type="text"
-                placeholder="Search code, name, PAN..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-3 py-1.5 border border-slate-300 rounded-lg text-xs focus:ring-2 focus:ring-indigo-500"
-              />
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <div className="relative flex-1 sm:w-64">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                <input
+                  type="text"
+                  placeholder="Search code, name, PAN..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full pl-9 pr-3 py-1.5 border border-slate-300 rounded-lg text-xs focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <button
+                onClick={handlePromotePending}
+                disabled={promoting}
+                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer"
+              >
+                {promoting ? "Promoting..." : "Promote Pending"}
+              </button>
             </div>
           </div>
 

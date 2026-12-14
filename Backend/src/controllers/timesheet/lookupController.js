@@ -81,20 +81,7 @@ export const getAssignedProjectsForTimesheet = async (req, res) => {
       params = [userId];
     }
 
-    let result = await pool.query(query, params);
-    if (result.rows.length === 0) {
-      result = await pool.query(`
-        SELECT DISTINCT 
-          p.project_id,
-          p.project_name,
-          p.client_id,
-          c.client_name
-        FROM project_master p
-        LEFT JOIN client_master c ON p.client_id = c.client_id
-        WHERE p.is_active = TRUE
-        ORDER BY p.project_name ASC
-      `);
-    }
+    const result = await pool.query(query, params);
 
     // -------------------------------------------------
     // APPEND DEFAULT PROJECT: AIS Internal Billing

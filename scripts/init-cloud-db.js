@@ -7,12 +7,7 @@
  *   node scripts/init-cloud-db.js "postgresql://user:pass@host/dbname?sslmode=require"
  *
  * This script connects to the target PostgreSQL database (Neon, Vercel Postgres, Supabase, or Local),
- * and executes the 5 initialization schemas in order:
- *   1. 01-shende-core-schema.sql
- *   2. 02-seed-data.sql
- *   3. 03-payroll-schema.sql
- *   4. 04-cloudstine-enterprise-features.sql
- *   5. 05-system-settings.sql
+ * and executes all sequential initialization and hardening schemas in order (01 through 10).
  */
 
 import fs from "fs";
@@ -77,6 +72,11 @@ const sqlFiles = [
   "03-payroll-schema.sql",
   "04-cloudstine-enterprise-features.sql",
   "05-system-settings.sql",
+  "06-payroll-audit-hardening.sql",
+  "07-location-policy-schema.sql",
+  "08-v3-production-schema.sql",
+  "09-recruitment-careers-lifecycle.sql",
+  "10-production-hardening.sql",
 ];
 
 async function run() {
@@ -117,11 +117,11 @@ async function run() {
     console.log("\n--------------------------------------------------------");
     console.log("🎉 Database initialization completed successfully!");
     console.log("--------------------------------------------------------\n");
-    console.log("Default Demo Credentials:");
-    console.log("  • Admin:   admin@shendeindustries.com   | password123");
-    console.log("  • HR:      hr@shendeindustries.com      | password123");
-    console.log("  • Manager: manager@shendeindustries.com | password123");
-    console.log("  • Tech:    employee@shendeindustries.com| password123\n");
+    console.log("Seeded Accounts (02-seed-data.sql):");
+    console.log("  • Admin:   admin@shendeindustries.com   | Admin@Shende2026 (or password123 if DEMO_MODE=true)");
+    console.log("  • HR:      hr@shendeindustries.com      | HR@Shende2026");
+    console.log("  • Manager: manager@shendeindustries.com | Manager@Shende2026");
+    console.log("  • Tech:    employee@shendeindustries.com| Employee@Shende2026\n");
   } catch (err) {
     console.error("\n❌ Database initialization error:", err.message);
     if (err.detail) console.error("   Detail:", err.detail);

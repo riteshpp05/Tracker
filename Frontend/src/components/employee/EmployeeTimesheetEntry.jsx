@@ -67,9 +67,8 @@ const normalizeToMinutes = (val) => {
   if (!val) return 0;
   const num = Number(val);
   if (isNaN(num) || num <= 0) return 0;
-  // If value <= 24, it was stored in decimal hours (e.g. 8.00) -> convert to minutes (8 * 60 = 480)
-  // If value > 24, it is already stored in minutes (e.g. 480)
-  return num <= 24 ? Math.round(num * 60) : Math.round(num);
+  // Daily timesheet entries are always persisted in integer minutes
+  return Math.round(num);
 };
 
 const minutesToHHMM = (val) => {

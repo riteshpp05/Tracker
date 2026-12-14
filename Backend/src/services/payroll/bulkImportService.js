@@ -19,9 +19,12 @@
  */
 
 import ExcelJS   from "exceljs";
+import bcrypt    from "bcryptjs";
+import crypto    from "crypto";
 import db        from "../../config/database.js";
 import { getPolicyByCode, listPolicies } from "./locationPolicyService.js";
 import payrollValidationService from "./payrollValidationService.js";
+import ctcReconciliationEngine  from "./ctcReconciliationEngine.js";
 import bankExportService        from "./bankPaymentExportService.js";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -50,29 +53,96 @@ const REQUIRED_COLUMNS = ["employee_code", "first_name", "last_name"];
 
 // ─── CSV Parsing ──────────────────────────────────────────────────────────────
 
+function parseCsvLine(line) {
+  const cells = [];
+  let current = "";
+  let inQuotes = false;
+
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === "," && !inQuotes) {
+      cells.push(current.trim());
+      current = "";
+    } else {
+      current += ch;
+    }
+  }
+  cells.push(current.trim());
+  return cells;
+}
+
+function normalizeHeaderName(raw) {
+  return String(raw || "")
+    .replace(/^\uFEFF/, "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "_")
+    .replace(/[^a-z0-9_]/g, "");
+}
+
+function extractCellText(cell) {
+  if (cell === undefined || cell === null) return "";
+  if (cell instanceof Date && !Number.isNaN(cell.getTime())) {
+    const y = cell.getFullYear();
+    const m = String(cell.getMonth() + 1).padStart(2, "0");
+    const d = String(cell.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+  if (typeof cell === "object") {
+    if (Array.isArray(cell.richText)) {
+      return cell.richText.map((part) => part.text || "").join("").trim();
+    }
+    if (cell.result !== undefined && cell.result !== null) {
+      return extractCellText(cell.result);
+    }
+    if (typeof cell.text === "string") {
+      return cell.text.trim();
+    }
+    if (typeof cell.hyperlink === "string") {
+      return cell.hyperlink.trim();
+    }
+  }
+  return String(cell).trim();
+}
+
 /**
  * Parse a CSV buffer into an array of row objects keyed by normalised header names.
+ * Supports RFC-4180 quoted commas/quotes and skips blank or `#` comment lines.
  * @param {Buffer} buffer
  * @returns {{ headers: string[], rows: object[] }}
  */
 function parseCsv(buffer) {
-  const text  = buffer.toString("utf-8").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-  const lines = text.split("\n").filter(l => l.trim().length > 0);
+  const text = buffer
+    .toString("utf-8")
+    .replace(/^\uFEFF/, "")
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "\n");
+  const lines = text
+    .split("\n")
+    .filter((l) => l.trim().length > 0 && !l.trim().startsWith("#"));
 
   if (lines.length < 2) {
     throw Object.assign(new Error("CSV file must contain a header row and at least one data row"), { statusCode: 400 });
   }
 
-  const headers = lines[0].split(",").map(h => h.trim().toLowerCase().replace(/\s+/g, "_").replace(/[^a-z0-9_]/g, ""));
+  const headers = parseCsvLine(lines[0]).map(normalizeHeaderName);
   const rows    = [];
 
   for (let i = 1; i < lines.length; i++) {
-    // Simple CSV split — does not handle quoted commas; sufficient for import template
-    const cells = lines[i].split(",");
+    const cells = parseCsvLine(lines[i]);
     const row   = {};
     headers.forEach((h, idx) => {
+      if (!h) return;
       row[h] = (cells[idx] || "").trim();
     });
+    if (Object.values(row).every((v) => v === "")) continue;
     rows.push(row);
   }
 
@@ -104,15 +174,15 @@ async function parseXlsx(buffer) {
     throw Object.assign(new Error("XLSX file must contain a header row and at least one data row"), { statusCode: 400 });
   }
 
-  const headers = allRows[0].map(h => String(h || "").trim().toLowerCase().replace(/\s+/g, "_").replace(/[^a-z0-9_]/g, ""));
+  const headers = allRows[0].map((h) => normalizeHeaderName(extractCellText(h)));
   const rows    = [];
 
   for (let i = 1; i < allRows.length; i++) {
     const cells = allRows[i];
     const row   = {};
     headers.forEach((h, idx) => {
-      const cell = cells[idx];
-      row[h] = cell !== undefined && cell !== null ? String(cell).trim() : "";
+      if (!h) return;
+      row[h] = extractCellText(cells[idx]);
     });
     // Skip fully-empty rows
     if (Object.values(row).every(v => v === "")) continue;
@@ -331,7 +401,7 @@ export async function importValidRows(validRows, createdBy) {
     return { imported: 0, skipped: skipped.length, skippedCodes: skipped, errors: [] };
   }
 
-  // ── Batch INSERT into staging ─────────────────────────────────────────
+  // ── Typed Batch INSERT into staging using UNNEST arrays ────────────────
   const insertErrors = [];
   let importedCount  = 0;
 
@@ -339,65 +409,66 @@ export async function importValidRows(validRows, createdBy) {
   for (let start = 0; start < toInsert.length; start += BATCH_SIZE) {
     const batch = toInsert.slice(start, start + BATCH_SIZE);
 
-    const valuePlaceholders = batch.map((_, i) => {
-      const base = i * 17;
-      return `($${base+1},$${base+2},$${base+3},$${base+4},$${base+5},$${base+6},$${base+7},$${base+8},$${base+9},$${base+10},$${base+11},$${base+12},$${base+13},$${base+14},$${base+15},$${base+16},$${base+17})`;
-    }).join(", ");
-
-    const values = [];
-    for (const r of batch) {
-      values.push(
-        r.employee_code,
-        r.first_name,
-        r.last_name,
-        r.designation    || null,
-        r.department     || null,
-        r.gender         || "Male",
-        r.date_of_birth  || null,
-        r.joining_date   || null,
-        r.personal_email || null,
-        r.pan_number     || null,
-        r.uan_number     || null,
-        r.bank_name      || null,
-        r.bank_account_no || null,
-        r.ifsc_code      || null,
-        r.location_policy_id || null,
-        r.target_net_salary  || null,
-        r.target_annual_ctc  || null,
-      );
-    }
-
-    // prepend imported_by placeholder: it's per-batch (same user for all)
-    // Build SQL with imported_by as a fixed value
-    const sqlValues = values;
-    sqlValues.push(createdBy || null);
-    const importedByIdx = batch.length * 17 + 1;
-
     try {
-      const sql = `
-        INSERT INTO payroll_import_staging (
-          employee_code, first_name, last_name,
-          designation, department, gender,
-          date_of_birth, joining_date, personal_email,
-          pan_number, uan_number,
-          bank_name, bank_account_no, ifsc_code,
-          location_policy_id,
-          target_net_salary, target_annual_ctc,
-          imported_by
-        )
-        SELECT v.*, $${importedByIdx} AS imported_by
-        FROM (VALUES ${valuePlaceholders}) AS v(
-          employee_code, first_name, last_name,
-          designation, department, gender,
-          date_of_birth, joining_date, personal_email,
-          pan_number, uan_number,
-          bank_name, bank_account_no, ifsc_code,
-          location_policy_id,
-          target_net_salary, target_annual_ctc
-        )
-        RETURNING employee_code
-      `;
-      const result = await db.query(sql, sqlValues);
+      const result = await db.query(
+        `INSERT INTO payroll_import_staging (
+           employee_code, first_name, last_name,
+           designation, department, gender,
+           date_of_birth, joining_date, personal_email,
+           pan_number, uan_number,
+           bank_name, bank_account_no, ifsc_code,
+           location_policy_id,
+           target_net_salary, target_annual_ctc,
+           imported_by
+         )
+         SELECT
+           u.employee_code, u.first_name, u.last_name,
+           u.designation, u.department, u.gender,
+           u.date_of_birth, u.joining_date, u.personal_email,
+           u.pan_number, u.uan_number,
+           u.bank_name, u.bank_account_no, u.ifsc_code,
+           u.location_policy_id,
+           u.target_net_salary, u.target_annual_ctc,
+           $18::uuid
+         FROM UNNEST(
+           $1::varchar[], $2::varchar[], $3::varchar[],
+           $4::varchar[], $5::varchar[], $6::varchar[],
+           $7::date[],    $8::date[],    $9::varchar[],
+           $10::varchar[], $11::varchar[],
+           $12::varchar[], $13::varchar[], $14::varchar[],
+           $15::uuid[],
+           $16::numeric[], $17::numeric[]
+         ) AS u(
+           employee_code, first_name, last_name,
+           designation, department, gender,
+           date_of_birth, joining_date, personal_email,
+           pan_number, uan_number,
+           bank_name, bank_account_no, ifsc_code,
+           location_policy_id,
+           target_net_salary, target_annual_ctc
+         )
+         RETURNING employee_code`,
+        [
+          batch.map((r) => r.employee_code),
+          batch.map((r) => r.first_name),
+          batch.map((r) => r.last_name),
+          batch.map((r) => r.designation || null),
+          batch.map((r) => r.department || null),
+          batch.map((r) => r.gender || "Male"),
+          batch.map((r) => r.date_of_birth || null),
+          batch.map((r) => r.joining_date || null),
+          batch.map((r) => r.personal_email || null),
+          batch.map((r) => r.pan_number || null),
+          batch.map((r) => r.uan_number || null),
+          batch.map((r) => r.bank_name || null),
+          batch.map((r) => r.bank_account_no || null),
+          batch.map((r) => r.ifsc_code || null),
+          batch.map((r) => r.location_policy_id || null),
+          batch.map((r) => (r.target_net_salary != null ? Number(r.target_net_salary) : null)),
+          batch.map((r) => (r.target_annual_ctc != null ? Number(r.target_annual_ctc) : null)),
+          createdBy || null,
+        ]
+      );
       importedCount += result.rowCount;
     } catch (batchErr) {
       insertErrors.push({
@@ -412,8 +483,190 @@ export async function importValidRows(validRows, createdBy) {
     skipped:      skipped.length,
     skippedCodes: skipped,
     errors:       insertErrors,
-    note:         "Records imported to payroll_import_staging. HR must promote them to employee accounts.",
+    note:         "Records imported to payroll_import_staging. HR can promote them to active employee accounts via POST /api/payroll/bulk-import/promote.",
   };
+}
+
+/**
+ * Promote PENDING (or FAILED retry) staged import rows into `employees`,
+ * `employee_statutory_profiles`, and initial `employee_salary_assignments`.
+ *
+ * Uses savepoints inside a transaction so partial valid rows succeed cleanly
+ * while conflicting rows record their exact reason in `promotion_error`.
+ */
+export async function promoteStagedRows({
+  stagingIds = null,
+  roleName = "EMPLOYEE",
+  initialPassword = null,
+  actorId = null,
+} = {}) {
+  const client = await db.connect();
+  const summary = { promoted: 0, failed: 0, promotedIds: [], errors: [] };
+
+  try {
+    await client.query("BEGIN");
+
+    const roleRes = await client.query(
+      `SELECT id FROM user_roles WHERE UPPER(name) = UPPER($1) LIMIT 1`,
+      [roleName]
+    );
+    const roleId = roleRes.rows[0]?.id;
+    if (!roleId) {
+      throw Object.assign(new Error(`Role '${roleName}' not found in user_roles`), { statusCode: 400 });
+    }
+
+    const deptRes = await client.query(`SELECT id, LOWER(name) AS lname, LOWER(COALESCE(code, '')) AS lcode FROM departments`);
+    const deptByKey = new Map();
+    for (const d of deptRes.rows) {
+      deptByKey.set(d.lname, d.id);
+      if (d.lcode) deptByKey.set(d.lcode, d.id);
+    }
+
+    const polRes = await client.query(`SELECT * FROM payroll_location_policies WHERE is_active = TRUE`);
+    const policyMap = new Map(polRes.rows.map((p) => [p.id, p]));
+
+    const structRes = await client.query(
+      `SELECT id, code FROM salary_structures WHERE is_active = TRUE ORDER BY (UPPER(code) = 'STD') DESC, id ASC LIMIT 1`
+    );
+    const defaultStructureId = structRes.rows[0]?.id || null;
+
+    const stagedQuery = Array.isArray(stagingIds) && stagingIds.length > 0
+      ? `SELECT * FROM payroll_import_staging WHERE id = ANY($1::uuid[]) AND import_status IN ('PENDING', 'FAILED') ORDER BY imported_at ASC FOR UPDATE`
+      : `SELECT * FROM payroll_import_staging WHERE import_status = 'PENDING' ORDER BY imported_at ASC FOR UPDATE`;
+    const stagedParams = Array.isArray(stagingIds) && stagingIds.length > 0 ? [stagingIds] : [];
+    const stagedRes = await client.query(stagedQuery, stagedParams);
+
+    for (const row of stagedRes.rows) {
+      const spName = `sp_promote_${row.id.replace(/-/g, "")}`;
+      await client.query(`SAVEPOINT ${spName}`);
+      try {
+        const email = (row.personal_email || `${row.employee_code.toLowerCase()}@shendeindustries.com`).trim().toLowerCase();
+        const rawPassword = initialPassword || crypto.randomBytes(12).toString("base64url");
+        const passwordHash = await bcrypt.hash(rawPassword, 10);
+
+        const deptKey = String(row.department || "").trim().toLowerCase();
+        let departmentId = deptKey ? deptByKey.get(deptKey) || null : null;
+        if (deptKey && !departmentId) {
+          const insDept = await client.query(
+            `INSERT INTO departments (name) VALUES ($1) ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING id`,
+            [row.department.trim()]
+          );
+          departmentId = insDept.rows[0].id;
+          deptByKey.set(deptKey, departmentId);
+        }
+
+        const pol = row.location_policy_id ? policyMap.get(row.location_policy_id) || null : null;
+        const targetNet = row.target_net_salary != null ? Number(row.target_net_salary) : null;
+        const targetCtc = row.target_annual_ctc != null ? Number(row.target_annual_ctc) : null;
+        const calcMode = targetNet > 0 ? "MODE_A_NET_TO_CTC" : "MODE_B_CTC_TO_NET";
+
+        const empIns = await client.query(
+          `INSERT INTO employees (
+             employee_code, first_name, last_name, email, password_hash, role,
+             department, designation, gender, doj, pan_number, uan_number,
+             bank_name, bank_account_no, ifsc_code, location_policy_id,
+             calculation_mode, target_net_monthly, approved_annual_ctc, is_active
+           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,TRUE)
+           RETURNING employee_id`,
+          [
+            row.employee_code,
+            row.first_name,
+            row.last_name,
+            email,
+            passwordHash,
+            roleId,
+            departmentId,
+            row.designation || null,
+            row.gender || "Male",
+            row.joining_date || new Date().toISOString().slice(0, 10),
+            row.pan_number || null,
+            row.uan_number || null,
+            row.bank_name || null,
+            row.bank_account_no || null,
+            row.ifsc_code || null,
+            row.location_policy_id || null,
+            calcMode,
+            targetNet,
+            targetCtc,
+          ]
+        );
+        const employeeId = empIns.rows[0].employee_id;
+
+        await client.query(
+          `INSERT INTO employee_statutory_profiles (employee_id, pan_number, uan_number)
+           VALUES ($1, $2, $3) ON CONFLICT (employee_id) DO NOTHING`,
+          [employeeId, row.pan_number || null, row.uan_number || null]
+        );
+
+        if (defaultStructureId && (targetNet > 0 || targetCtc > 0)) {
+          let baseMonthly = 0;
+          let annualCtc = targetCtc || 0;
+          if (targetNet > 0 && pol) {
+            const decomp = ctcReconciliationEngine.decomposeFromNetSalary({
+              netSalary: targetNet,
+              policy: pol,
+              gender: row.gender || "Male",
+              useGrossForPt: true,
+            });
+            if (decomp.isValid) {
+              baseMonthly = decomp.earnings?.basic || 0;
+              annualCtc = annualCtc || decomp.yearlyCtc || 0;
+            }
+          } else if (annualCtc > 0) {
+            baseMonthly = Math.round((annualCtc / 12) * 0.4);
+          }
+
+          if (baseMonthly > 0 || annualCtc > 0) {
+            await client.query(
+              `INSERT INTO employee_salary_assignments (
+                 employee_id, structure_id, base_monthly_salary, ctc_annual, from_date, is_active, created_by
+               ) VALUES ($1, $2, $3, $4, $5, TRUE, $6)`,
+              [
+                employeeId,
+                defaultStructureId,
+                baseMonthly,
+                annualCtc,
+                row.joining_date || new Date().toISOString().slice(0, 10),
+                actorId || null,
+              ]
+            );
+          }
+        }
+
+        await client.query(
+          `UPDATE payroll_import_staging
+           SET import_status = 'PROMOTED', employee_id = $1, promoted_at = NOW(), promotion_error = NULL
+           WHERE id = $2`,
+          [employeeId, row.id]
+        );
+        await client.query(`RELEASE SAVEPOINT ${spName}`);
+        summary.promoted += 1;
+        summary.promotedIds.push({ stagingId: row.id, employeeId, employeeCode: row.employee_code });
+      } catch (rowErr) {
+        await client.query(`ROLLBACK TO SAVEPOINT ${spName}`);
+        await client.query(
+          `UPDATE payroll_import_staging
+           SET import_status = 'FAILED', promotion_error = $1
+           WHERE id = $2`,
+          [rowErr.message, row.id]
+        );
+        summary.failed += 1;
+        summary.errors.push({
+          stagingId: row.id,
+          employeeCode: row.employee_code,
+          error: rowErr.message,
+        });
+      }
+    }
+
+    await client.query("COMMIT");
+    return summary;
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 /**

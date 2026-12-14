@@ -260,16 +260,25 @@ export const createEntry = async (req, res) => {
       );
 
       if (assignData.rows.length === 0) {
-        // Auto-assign employee to active ticket so logging succeeds smoothly
-        const autoAssign = await pool.query(
-          `INSERT INTO ticket_assignments (ticket_assignments_id, ticket_id, employee_id, project_id, assigned_date, is_active)
-           VALUES (gen_random_uuid(), $1, $2, $3, CURRENT_DATE, TRUE)
-           RETURNING ticket_assignments_id, 0 AS billable_hours`,
-          [ticketId, employeeId, projectId],
+        // Allow employees to log under the global internal billing project without explicit assignment
+        const globalCheck = await pool.query(
+          `SELECT pm.zoho_crm_code AS project_code, tm.zoho_crm_code AS ticket_code
+           FROM project_master pm
+           JOIN ticket_master tm ON tm.project_id = pm.project_id
+           WHERE pm.project_id = $1 AND tm.ticket_id = $2
+           LIMIT 1`,
+          [projectId, ticketId]
         );
-        assignmentId = autoAssign.rows[0].ticket_assignments_id;
-        assignmentType = "employee";
-        maxBillableMinutes = 0;
+        const row = globalCheck.rows[0];
+        if (row && row.project_code === "AIS-INTERNAL-PROJECT" && row.ticket_code === "AIS_Internal_Billing_Ticket") {
+          assignmentId = null;
+          assignmentType = "internal";
+          maxBillableMinutes = 0;
+        } else {
+          return res.status(403).json({
+            error: "You are not assigned to this ticket. Please contact your manager for access.",
+          });
+        }
       } else {
         assignmentId = assignData.rows[0].ticket_assignments_id;
         assignmentType = "employee";

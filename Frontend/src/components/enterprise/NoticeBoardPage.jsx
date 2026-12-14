@@ -14,9 +14,12 @@ import {
   Bell
 } from "lucide-react";
 import enterpriseService from "../../services/enterpriseService";
+import { useAuth } from "../../context/AuthContext";
 import { toast } from "sonner";
 
 export const NoticeBoardPage = () => {
+  const { isAdmin, isHR } = useAuth();
+  const canPublishNotice = isAdmin || isHR;
   const [announcements, setAnnouncements] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState("ALL");
   const [loading, setLoading] = useState(true);
@@ -113,15 +116,17 @@ export const NoticeBoardPage = () => {
             Company-wide broadcasts, HR communications, circulars, and strategic announcements.
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => setIsCreateModalOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-[#6558D9] hover:bg-[#5245c4] text-white text-sm font-semibold rounded-lg shadow-sm transition"
-          >
-            <Plus className="w-4 h-4" />
-            Publish Notice
-          </button>
-        </div>
+        {canPublishNotice && (
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => setIsCreateModalOpen(true)}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-[#6558D9] hover:bg-[#5245c4] text-white text-sm font-semibold rounded-lg shadow-sm transition"
+            >
+              <Plus className="w-4 h-4" />
+              Publish Notice
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Filter Tabs */}

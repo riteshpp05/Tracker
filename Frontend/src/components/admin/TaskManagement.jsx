@@ -392,7 +392,7 @@ export function TaskManagement() {
                     return (
                       <TableRow
                         key={task.task_id}
-                        className={isInactive ? "opacity-50 bg-/30" : ""}
+                        className={isInactive ? "opacity-50 bg-muted/30" : ""}
                       >
                         <TableCell className="font-medium">
                           <div className="flex items-center gap-2">
